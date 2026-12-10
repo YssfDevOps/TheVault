@@ -3,7 +3,11 @@ import { useState } from "react";
 import { api, errorCode, errorText, type EntryInput } from "../api";
 
 /** Guardar, borrar y el caso de conflicto, comunes a los dos formularios. */
-export function useEntryForm(id: string | undefined, onDone: (id: string | null) => void) {
+export function useEntryForm(
+  id: string | undefined,
+  onDone: (id: string | null) => void,
+  onReloaded?: () => void,
+) {
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
@@ -51,6 +55,7 @@ export function useEntryForm(id: string | undefined, onDone: (id: string | null)
   const reload = () =>
     run(async () => {
       await api.reloadVault();
+      onReloaded?.();
       setConflict(false);
       setInfo("Bóveda recargada. Guarda de nuevo para aplicar tus cambios.");
     });

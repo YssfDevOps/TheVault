@@ -47,8 +47,8 @@ pub fn create_vault(state: State<'_, AppState>, path: PathBuf) -> Res<()> {
 }
 
 #[tauri::command]
-pub fn import_vault(state: State<'_, AppState>, path: PathBuf, key_file: PathBuf) -> Res<()> {
-    state.with(|c| c.import_vault(&path, &key_file))
+pub fn import_vault(state: State<'_, AppState>, path: PathBuf, key_file: Option<PathBuf>) -> Res<()> {
+    state.with(|c| c.import_vault(&path, key_file.as_deref()))
 }
 
 #[tauri::command]

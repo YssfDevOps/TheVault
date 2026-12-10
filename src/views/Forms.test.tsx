@@ -64,11 +64,13 @@ describe("LoginForm", () => {
     mockApi.updateEntry.mockRejectedValueOnce({ code: "Conflict" }).mockResolvedValueOnce(undefined);
     mockApi.reloadVault.mockResolvedValue(undefined);
     const onDone = vi.fn();
-    render(<LoginForm id="l1" initial={existing} onDone={onDone} onCancel={vi.fn()} />);
+    const onReloaded = vi.fn();
+    render(<LoginForm id="l1" initial={existing} onDone={onDone} onCancel={vi.fn()} onReloaded={onReloaded} />);
     await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("La bóveda ha cambiado en el disco");
     await userEvent.click(screen.getByRole("button", { name: "Recargar la bóveda" }));
     expect(mockApi.reloadVault).toHaveBeenCalled();
+    expect(onReloaded).toHaveBeenCalled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByText("Bóveda recargada. Guarda de nuevo para aplicar tus cambios.")).toBeInTheDocument();
     expect(screen.getByLabelText("Sitio")).toHaveValue("github.com");

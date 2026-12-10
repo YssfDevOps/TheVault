@@ -41,9 +41,7 @@ impl Settings {
             std::fs::create_dir_all(dir)?;
         }
         let json = serde_json::to_string_pretty(self).map_err(|e| VaultError::Io(e.to_string()))?;
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, json)?;
-        std::fs::rename(&tmp, path)?;
+        crate::storage::write_atomically(path, json.as_bytes(), false)?;
         Ok(())
     }
 

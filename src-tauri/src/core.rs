@@ -13,7 +13,7 @@ use crate::{
     model::{Credentials, EntryInput, EntrySummary, VaultError},
     session::Session,
     settings::Settings,
-    storage::VaultFile,
+    storage::{write_atomically, VaultFile},
     vault::Vault,
 };
 
@@ -72,23 +72,35 @@ impl Core {
         }
         let key = keyfile::generate()?;
         let store = self.key_store(path);
+        // Si ya había una clave para esta ruta (la bóveda puede estar en un USB sin montar),
+        // se aparta en lugar de sobrescribirla.
+        let previous = store.set_aside()?;
         // Primero la clave: nunca debe quedar una bóveda sin su clave guardada.
-        store.save(&key)?;
-        match VaultFile::create(path, Credentials::from_key(key)) {
+        let created = store
+            .save(&key)
+            .and_then(|()| VaultFile::create(path, Credentials::from_key(key)));
+        match created {
             Ok(file) => {
                 self.opened(file);
                 Ok(())
             }
             Err(e) => {
                 let _ = store.delete();
+                if let Some(old) = previous {
+                    let _ = store.restore(&old);
+                }
                 Err(e)
             }
         }
     }
 
     /// Abre una bóveda existente con su archivo clave y recuerda la clave en este PC.
-    pub fn import_vault(&mut self, path: &Path, key_file: &Path) -> Result<(), VaultError> {
-        let creds = Credentials::new(SecretString::from(String::new()), Some(key_file))?;
+    /// Sin archivo clave, usa la que este PC ya guarda para esa ruta.
+    pub fn import_vault(&mut self, path: &Path, key_file: Option<&Path>) -> Result<(), VaultError> {
+        let creds = match key_file {
+            Some(k) => Credentials::new(SecretString::from(String::new()), Some(k))?,
+            None => Credentials::from_key(self.key_store(path).load()?.ok_or(VaultError::MissingKey)?),
+        };
         let file = VaultFile::open(path, creds)?;
         if let Some(key) = file.key_file() {
             self.key_store(path).save(key)?;
@@ -161,9 +173,7 @@ impl Core {
         }
         file.export_to(dest)?;
         let key = file.key_file().ok_or_else(|| VaultError::Invalid("La bóveda no tiene archivo clave".into()))?;
-        let tmp = key_path.with_extension("keyx.tmp");
-        std::fs::write(&tmp, key.expose_secret())?;
-        std::fs::rename(&tmp, &key_path)?;
+        write_atomically(&key_path, key.expose_secret(), false)?;
         Ok(Backup { vault: dest.to_path_buf(), key: key_path })
     }
 
@@ -293,7 +303,7 @@ mod tests {
         let second = e.dir.path().join("otra.kdbx");
         e.core.create_vault(&second).unwrap();
         let mut c = e.fresh_core();
-        c.import_vault(&e.vault(), Path::new("no-hace-falta")).ok();
+        c.import_vault(&e.vault(), Some(Path::new("no-hace-falta"))).ok();
         // La primera sigue teniendo su clave guardada.
         let first_store = KeyStore::for_vault(&e.dir.path().join("ajustes"), &e.vault());
         assert!(first_store.load().unwrap().is_some());
@@ -307,7 +317,7 @@ mod tests {
 
         // Otro PC (otros ajustes): importa la copia con su archivo clave.
         let mut b = env();
-        b.core.import_vault(&backup.vault, &backup.key).unwrap();
+        b.core.import_vault(&backup.vault, Some(backup.key.as_path())).unwrap();
         assert_eq!(b.core.get(id).unwrap(), command());
         let mut again = b.fresh_core();
         again.open_saved().unwrap();
@@ -320,9 +330,45 @@ mod tests {
         let mut b = env();
         let wrong = b.dir.path().join("otra.keyx");
         std::fs::write(&wrong, keyfile::generate().unwrap().expose_secret()).unwrap();
-        assert_eq!(b.core.import_vault(&a.vault(), &wrong).err(), Some(VaultError::BadCredentials));
+        assert_eq!(b.core.import_vault(&a.vault(), Some(wrong.as_path())).err(), Some(VaultError::BadCredentials));
         assert!(!b.core.status().open);
         assert_eq!(b.fresh_core().open_saved().err(), Some(VaultError::NoVault));
+    }
+
+    fn keys_in(dir: &Path) -> Vec<Vec<u8>> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|f| keyfile::unprotect(&std::fs::read(f.unwrap().path()).ok()?).ok())
+            .map(|k| k.expose_secret().to_vec())
+            .collect()
+    }
+
+    #[test]
+    fn recreating_at_the_same_path_keeps_the_old_key() {
+        let mut e = env().created();
+        let ajustes = e.dir.path().join("ajustes");
+        let old = KeyStore::for_vault(&ajustes, &e.vault()).load().unwrap().unwrap();
+        // La bóveda desaparece un rato (USB sin montar) y se crea otra en la misma ruta.
+        std::fs::rename(e.vault(), e.dir.path().join("fuera.kdbx")).unwrap();
+        let p = e.vault();
+        e.core.create_vault(&p).unwrap();
+        assert!(keys_in(&ajustes).contains(&old.expose_secret().to_vec()));
+    }
+
+    #[test]
+    fn open_existing_without_key_file_uses_the_saved_key() {
+        let mut e = env().created();
+        let id = e.core.add(login("p")).unwrap();
+        // Se pierden los ajustes: la app ya no recuerda la ruta.
+        std::fs::remove_file(e.dir.path().join("ajustes").join("settings.json")).unwrap();
+        let mut c = e.fresh_core();
+        assert_eq!(c.open_saved().err(), Some(VaultError::NoVault));
+        c.import_vault(&e.vault(), None).unwrap();
+        assert_eq!(c.get(id).unwrap(), login("p"));
+        // Sin clave guardada ni archivo clave, lo dice.
+        let other = env();
+        let mut d = other.fresh_core();
+        assert_eq!(d.import_vault(&e.vault(), None).err(), Some(VaultError::MissingKey));
     }
 
     #[test]
@@ -405,7 +451,7 @@ mod tests {
         let id = e.core.add(login("p")).unwrap();
         let backup = e.core.export(&e.dir.path().join("copias").join("copia.kdbx")).unwrap();
         assert_eq!(backup.key, e.dir.path().join("copias").join("copia.keyx"));
-        let creds = Credentials::new(SecretString::from(String::new()), Some(&backup.key)).unwrap();
+        let creds = Credentials::new(SecretString::from(String::new()), Some(backup.key.as_path())).unwrap();
         assert_eq!(VaultFile::open(&backup.vault, creds).unwrap().vault.get(id).unwrap(), login("p"));
     }
 }

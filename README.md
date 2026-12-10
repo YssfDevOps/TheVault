@@ -35,7 +35,7 @@ Necesita el WebView2 de Windows, que Windows 11 ya trae.
 
 - Si reinstalas Windows, cambias de PC o se borra tu perfil, **sin la copia no hay forma de recuperar la bóveda**.
 - Quien tenga los dos archivos puede abrirla. Guárdalos donde solo llegues tú, por ejemplo en un USB que guardes aparte.
-- Para recuperarla, abre la app y pulsa **Abrir una copia**: elige el `.kdbx` y luego su `.keyx`.
+- Para recuperarla, abre la app y pulsa **Abrir una bóveda**: elige el `.kdbx` y luego su `.keyx` (si este PC ya tiene su clave, no la pide).
 - Para abrirla en KeePassXC: *Abrir base de datos*, deja la contraseña vacía y elige el `.keyx` como archivo clave.
 
 ## Seguridad: qué protege y qué no

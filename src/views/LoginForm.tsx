@@ -11,13 +11,15 @@ interface Props {
   initial?: LoginInput;
   onDone: (id: string | null) => void;
   onCancel: () => void;
+  /** La bóveda se recargó desde el disco: la lista debe actualizarse. */
+  onReloaded?: () => void;
 }
 
-export function LoginForm({ id, initial, onDone, onCancel }: Props) {
+export function LoginForm({ id, initial, onDone, onCancel, onReloaded }: Props) {
   const [form, setForm] = useState<LoginInput>(initial ?? EMPTY);
   const [visible, setVisible] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const f = useEntryForm(id, onDone);
+  const f = useEntryForm(id, onDone, onReloaded);
   const set = (k: keyof LoginInput) => (e: { target: { value: string } }) =>
     setForm((x) => ({ ...x, [k]: e.target.value }));
 

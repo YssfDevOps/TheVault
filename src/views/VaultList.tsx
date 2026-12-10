@@ -102,6 +102,7 @@ export function VaultList() {
   }
 
   const cancel = () => setMode({ type: "view" });
+  const reloaded = () => void load(query);
   const selectedEntry = visible.find((e) => e.id === selected) ?? null;
 
   function onListKey(e: React.KeyboardEvent, entry: EntrySummary) {
@@ -202,13 +203,13 @@ export function VaultList() {
         </header>
 
         <div className="pane">
-          {mode.type === "new" && mode.kind === "login" && <LoginForm onDone={done} onCancel={cancel} />}
-          {mode.type === "new" && mode.kind === "command" && <CommandForm onDone={done} onCancel={cancel} />}
+          {mode.type === "new" && mode.kind === "login" && <LoginForm onDone={done} onCancel={cancel} onReloaded={reloaded} />}
+          {mode.type === "new" && mode.kind === "command" && <CommandForm onDone={done} onCancel={cancel} onReloaded={reloaded} />}
           {mode.type === "edit" && mode.input.kind === "login" && (
-            <LoginForm id={mode.id} initial={stripKind(mode.input)} onDone={done} onCancel={cancel} />
+            <LoginForm id={mode.id} initial={stripKind(mode.input)} onDone={done} onCancel={cancel} onReloaded={reloaded} />
           )}
           {mode.type === "edit" && mode.input.kind === "command" && (
-            <CommandForm id={mode.id} initial={stripKind(mode.input)} onDone={done} onCancel={cancel} />
+            <CommandForm id={mode.id} initial={stripKind(mode.input)} onDone={done} onCancel={cancel} onReloaded={reloaded} />
           )}
           {mode.type === "view" && selectedEntry && (
             <Detail key={selectedEntry.id} entry={selectedEntry} onCopy={copy} onEdit={() => void startEdit(selectedEntry.id)} />

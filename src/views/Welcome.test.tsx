@@ -35,13 +35,24 @@ describe("Welcome", () => {
     expect(mockApi.createVault).not.toHaveBeenCalled();
   });
 
-  it("abre una copia con su archivo clave", async () => {
-    vi.mocked(open).mockResolvedValueOnce("E:\\copia.kdbx").mockResolvedValueOnce("E:\\copia.keyx");
+  it("abre una bóveda con la clave que ya guarda este PC", async () => {
+    vi.mocked(open).mockResolvedValueOnce("D:\\v.kdbx");
     mockApi.importVault.mockResolvedValue(undefined);
     const onOpened = vi.fn();
     render(<Welcome startup={NONE} onOpened={onOpened} />);
-    await userEvent.click(screen.getByRole("button", { name: "Abrir una copia" }));
-    expect(mockApi.importVault).toHaveBeenCalledWith("E:\\copia.kdbx", "E:\\copia.keyx");
+    await userEvent.click(screen.getByRole("button", { name: "Abrir una bóveda" }));
+    expect(mockApi.importVault).toHaveBeenCalledWith("D:\\v.kdbx", null);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(onOpened).toHaveBeenCalled();
+  });
+
+  it("si este PC no tiene su clave, pide el archivo clave", async () => {
+    vi.mocked(open).mockResolvedValueOnce("E:\\copia.kdbx").mockResolvedValueOnce("E:\\copia.keyx");
+    mockApi.importVault.mockRejectedValueOnce({ code: "MissingKey" }).mockResolvedValueOnce(undefined);
+    const onOpened = vi.fn();
+    render(<Welcome startup={NONE} onOpened={onOpened} />);
+    await userEvent.click(screen.getByRole("button", { name: "Abrir una bóveda" }));
+    expect(mockApi.importVault).toHaveBeenLastCalledWith("E:\\copia.kdbx", "E:\\copia.keyx");
     expect(onOpened).toHaveBeenCalled();
   });
 
@@ -58,10 +69,10 @@ describe("Welcome", () => {
 
   it("un archivo clave equivocado se explica", async () => {
     vi.mocked(open).mockResolvedValueOnce("E:\\copia.kdbx").mockResolvedValueOnce("E:\\otra.keyx");
-    mockApi.importVault.mockRejectedValue({ code: "BadCredentials" });
+    mockApi.importVault.mockRejectedValueOnce({ code: "MissingKey" }).mockRejectedValue({ code: "BadCredentials" });
     const onOpened = vi.fn();
     render(<Welcome startup={NONE} onOpened={onOpened} />);
-    await userEvent.click(screen.getByRole("button", { name: "Abrir una copia" }));
+    await userEvent.click(screen.getByRole("button", { name: "Abrir una bóveda" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Ese archivo clave no abre esta bóveda");
     expect(onOpened).not.toHaveBeenCalled();
   });

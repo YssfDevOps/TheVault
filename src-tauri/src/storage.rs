@@ -35,7 +35,8 @@ fn io_error(what: &str, e: std::io::Error) -> VaultError {
 
 /// Escribe `bytes` (ya cifrados) en `<dest>.tmp`, lo sincroniza y lo coloca en `dest`.
 /// Si falla en cualquier punto, `dest` queda como estaba.
-fn write_atomically(dest: &Path, bytes: &[u8], backup: bool) -> Result<(), VaultError> {
+/// Escribe en un temporal, lo vuelca al disco y lo pone en su sitio de una vez.
+pub(crate) fn write_atomically(dest: &Path, bytes: &[u8], backup: bool) -> Result<(), VaultError> {
     let tmp = with_suffix(dest, ".tmp");
     let result = (|| {
         let mut file = File::create(&tmp)?;
@@ -51,7 +52,7 @@ fn write_atomically(dest: &Path, bytes: &[u8], backup: bool) -> Result<(), Vault
     if result.is_err() && tmp.is_file() {
         let _ = std::fs::remove_file(&tmp);
     }
-    result.map_err(|e| io_error("No se pudo guardar la bóveda", e))
+    result.map_err(|e| io_error("No se pudo guardar el archivo", e))
 }
 
 impl VaultFile {

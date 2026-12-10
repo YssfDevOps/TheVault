@@ -1,6 +1,6 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
-import { api, errorText, type Startup } from "../api";
+import { api, errorCode, errorText, type Startup } from "../api";
 
 const KDBX = [{ name: "Bóveda KeePass", extensions: ["kdbx"] }];
 const KEY = [{ name: "Archivo clave", extensions: ["keyx", "key"] }];
@@ -39,10 +39,17 @@ export function Welcome({ startup, onOpened }: Props) {
       return true;
     });
 
-  const openCopy = () =>
+  const openExisting = () =>
     run(async () => {
       const path = await open({ multiple: false, directory: false, filters: KDBX });
       if (typeof path !== "string") return false;
+      try {
+        // Primero con la clave que este PC ya guarde para esa bóveda.
+        await api.importVault(path, null);
+        return true;
+      } catch (err) {
+        if (errorCode(err) !== "MissingKey") throw err;
+      }
       const key = await open({ multiple: false, directory: false, filters: KEY });
       if (typeof key !== "string") return false;
       await api.importVault(path, key);
@@ -110,8 +117,8 @@ export function Welcome({ startup, onOpened }: Props) {
               Crear una bóveda nueva
             </button>
           ) : (
-            <button type="button" className="link" disabled={busy} onClick={openCopy}>
-              Abrir una copia
+            <button type="button" className="link" disabled={busy} onClick={openExisting}>
+              Abrir una bóveda
             </button>
           )}
         </p>

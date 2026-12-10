@@ -10,15 +10,17 @@ interface Props {
   initial?: CommandInput;
   onDone: (id: string | null) => void;
   onCancel: () => void;
+  /** La bóveda se recargó desde el disco: la lista debe actualizarse. */
+  onReloaded?: () => void;
 }
 
-export function CommandForm({ id, initial, onDone, onCancel }: Props) {
+export function CommandForm({ id, initial, onDone, onCancel, onReloaded }: Props) {
   const [title, setTitle] = useState(initial?.title ?? "");
   const [command, setCommand] = useState(initial?.command ?? "");
   const [interpreter, setInterpreter] = useState<Interpreter>(initial?.interpreter ?? "PowerShell");
   const [tags, setTags] = useState((initial?.tags ?? []).join(", "));
   const [description, setDescription] = useState(initial?.description ?? "");
-  const f = useEntryForm(id, onDone);
+  const f = useEntryForm(id, onDone, onReloaded);
 
   function submit(e: FormEvent) {
     e.preventDefault();

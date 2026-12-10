@@ -30,13 +30,15 @@ pub fn generate() -> Result<SecretSlice<u8>, VaultError> {
     let hash = hex::encode_upper(&Sha256::digest(key)[..4]);
     let mut hex = hex::encode_upper(key);
     key.zeroize();
-    let mut groups: Vec<&str> = (0..8).map(|i| &hex[i * 8..i * 8 + 8]).collect();
-    let mut xml = format!(
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<KeyFile>\n\t<Meta>\n\t\t<Version>2.0</Version>\n\t</Meta>\n\t<Key>\n\t\t<Data Hash=\"{hash}\">\n\t\t\t{}\n\t\t\t{}\n\t\t</Data>\n\t</Key>\n</KeyFile>\n",
-        groups[..4].join(" "),
-        groups[4..].join(" "),
-    );
-    groups.clear();
+    let mut xml = String::with_capacity(320);
+    xml.push_str("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<KeyFile>\n\t<Meta>\n\t\t<Version>2.0</Version>\n\t</Meta>\n\t<Key>\n\t\t<Data Hash=\"");
+    xml.push_str(&hash);
+    xml.push_str("\">");
+    for i in 0..8 {
+        xml.push_str(if i % 4 == 0 { "\n\t\t\t" } else { " " });
+        xml.push_str(&hex[i * 8..i * 8 + 8]);
+    }
+    xml.push_str("\n\t\t</Data>\n\t</Key>\n</KeyFile>\n");
     hex.zeroize();
     let out = SecretSlice::from(xml.as_bytes().to_vec());
     xml.zeroize();
@@ -101,9 +103,25 @@ impl KeyStore {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let tmp = self.path.with_extension("dpapi.tmp");
-        std::fs::write(&tmp, protected)?;
-        std::fs::rename(&tmp, &self.path)?;
+        crate::storage::write_atomically(&self.path, &protected, false)
+    }
+
+    /// Aparta la clave guardada (si hay) con otro nombre. Devuelve dónde quedó.
+    pub fn set_aside(&self) -> Result<Option<PathBuf>, VaultError> {
+        if !self.path.is_file() {
+            return Ok(None);
+        }
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let aside = self.path.with_extension(format!("{stamp}.anterior.dpapi"));
+        std::fs::rename(&self.path, &aside)?;
+        Ok(Some(aside))
+    }
+
+    pub fn restore(&self, aside: &Path) -> Result<(), VaultError> {
+        std::fs::rename(aside, &self.path)?;
         Ok(())
     }
 

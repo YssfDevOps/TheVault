@@ -11,10 +11,17 @@ pub fn copy_secret(text: &str) -> Result<u32, VaultError> {
     {
         let clip = Open::new()?;
         clip.empty()?;
-        clip.set_text(text)?;
-        clip.set_dword(HISTORY, 0)?;
-        clip.set_dword(CLOUD, 0)?;
-        clip.set_dword(EXCLUDE_MONITOR, 0)?;
+        let written = clip
+            .set_text(text)
+            .and_then(|()| clip.set_dword(HISTORY, 0))
+            .and_then(|()| clip.set_dword(CLOUD, 0))
+            .and_then(|()| clip.set_dword(EXCLUDE_MONITOR, 0));
+        if let Err(e) = written {
+            // Nunca dejar la contraseña sin las marcas que la excluyen del historial.
+            clip.wipe_text();
+            let _ = clip.empty();
+            return Err(e);
+        }
     }
     Ok(sequence())
 }
