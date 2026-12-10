@@ -1,0 +1,35 @@
+[package]
+name = "local-vault"
+version = "0.1.0"
+description = "Bóveda local cifrada de contraseñas y comandos"
+edition = "2021"
+rust-version = "1.89"
+license = "Apache-2.0"
+
+[lib]
+name = "local_vault_lib"
+crate-type = ["rlib"]
+
+[dependencies]
+keepass = { version = "=0.18.7", features = ["save_kdbx4"] }
+rust-argon2 = "3"
+secrecy = "0.10.3"
+zeroize = "1"
+serde = { version = "1", features = ["derive"] }
+
+thiserror = "2"
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+# Argon2 sin optimizar tarda minutos en las pruebas.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+# Sin "abort": los destructores que borran secretos deben ejecutarse.
+panic = "unwind"

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Tauri 2, Rust (≥ 1.89, lo exige `keepass`), React + TypeScript + Vite, Vitest, crates `keepass` 0.18.7 (feature `save_kdbx4`) y `windows`.
 
-**Spec:** `02-local-vault.md` (diseño) y `00-vision-general_1.md` (decisiones comunes).
+**Spec:** `docs/design.md` (diseño) y `docs/vision-general.md` (decisiones comunes).
 
 ## Global Constraints
 
