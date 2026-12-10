@@ -6,3 +6,4 @@ src-tauri/gen/
 *.kdbx
 *.kdbx.bak
 *.kdbx.tmp
+.claude/launch.json
