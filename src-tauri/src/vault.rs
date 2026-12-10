@@ -15,6 +15,7 @@ pub(crate) const LOGINS: &str = "Logins";
 pub(crate) const COMMANDS: &str = "Comandos";
 const MIN_MASTER_CHARS: usize = 12;
 
+#[derive(Clone)]
 pub struct Vault {
     pub(crate) db: Database,
 }
