@@ -13,7 +13,6 @@ use crate::model::{
 
 pub(crate) const LOGINS: &str = "Logins";
 pub(crate) const COMMANDS: &str = "Comandos";
-const MIN_MASTER_CHARS: usize = 12;
 
 #[derive(Clone)]
 pub struct Vault {
@@ -59,9 +58,8 @@ fn open_error(e: DatabaseOpenError) -> VaultError {
 
 impl Vault {
     pub fn create(creds: &Credentials) -> Result<Vault, VaultError> {
-        if creds.password.expose_secret().chars().count() < MIN_MASTER_CHARS {
-            return Err(VaultError::WeakPassword);
-        }
+        // Sin contraseña ni archivo clave no habría nada con qué cifrar.
+        database_key(creds)?;
         let mut db = Database::with_config(kdbx4_config());
         db.meta.database_name = Some("local-vault".into());
         db.meta.recyclebin_enabled = Some(false);
@@ -357,10 +355,8 @@ mod tests {
     }
 
     #[test]
-    fn eleven_chars_is_weak_password() {
-        // 11 caracteres, pero más de 12 bytes.
-        assert_eq!(Vault::create(&creds("ñññññññññññ")).err(), Some(VaultError::WeakPassword));
-        assert!(Vault::create(&creds("ññññññññññññ")).is_ok());
+    fn create_without_any_key_is_refused() {
+        assert_eq!(Vault::create(&creds("")).err(), Some(VaultError::BadCredentials));
     }
 
     #[test]

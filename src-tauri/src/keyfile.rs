@@ -1,0 +1,174 @@
+//! La clave de la bóveda: un archivo clave de KeePass (formato XML 2.0) con 32 bytes aleatorios.
+//! En este PC se guarda cifrado con DPAPI, ligado a la cuenta de Windows del usuario, para
+//! abrir la bóveda sin pedir nada. Exportado tal cual, sirve para abrirla en KeePassXC.
+use std::path::{Path, PathBuf};
+
+use secrecy::{ExposeSecret, SecretSlice};
+use sha2::{Digest, Sha256};
+use windows::{
+    core::w,
+    Win32::{
+        Foundation::{LocalFree, HLOCAL},
+        Security::Cryptography::{
+            CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+        },
+    },
+};
+use zeroize::Zeroize;
+
+use crate::model::VaultError;
+
+pub const STORE_NAME: &str = "clave.dpapi";
+
+/// Separa esta clave de cualquier otro dato que la misma cuenta proteja con DPAPI.
+const ENTROPY: &[u8] = b"local-vault/clave-boveda/v1";
+
+/// Genera un archivo clave nuevo de KeePass (XML 2.0).
+pub fn generate() -> Result<SecretSlice<u8>, VaultError> {
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key)
+        .map_err(|_| VaultError::Io("El generador aleatorio del sistema no respondió".into()))?;
+    let hash = hex::encode_upper(&Sha256::digest(key)[..4]);
+    let mut hex = hex::encode_upper(key);
+    key.zeroize();
+    let mut groups: Vec<&str> = (0..8).map(|i| &hex[i * 8..i * 8 + 8]).collect();
+    let mut xml = format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<KeyFile>\n\t<Meta>\n\t\t<Version>2.0</Version>\n\t</Meta>\n\t<Key>\n\t\t<Data Hash=\"{hash}\">\n\t\t\t{}\n\t\t\t{}\n\t\t</Data>\n\t</Key>\n</KeyFile>\n",
+        groups[..4].join(" "),
+        groups[4..].join(" "),
+    );
+    groups.clear();
+    hex.zeroize();
+    let out = SecretSlice::from(xml.as_bytes().to_vec());
+    xml.zeroize();
+    Ok(out)
+}
+
+fn blob(data: &[u8]) -> CRYPT_INTEGER_BLOB {
+    CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 }
+}
+
+/// Copia la salida de DPAPI, la borra y libera su memoria.
+unsafe fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
+    let bytes = unsafe { std::slice::from_raw_parts_mut(out.pbData, out.cbData as usize) };
+    let copy = bytes.to_vec();
+    bytes.zeroize();
+    let _ = unsafe { LocalFree(Some(HLOCAL(out.pbData.cast()))) };
+    copy
+}
+
+/// Cifra con la cuenta de Windows del usuario actual.
+pub fn protect(data: &[u8]) -> Result<Vec<u8>, VaultError> {
+    let mut out = CRYPT_INTEGER_BLOB::default();
+    let entropy = blob(ENTROPY);
+    unsafe {
+        CryptProtectData(&blob(data), w!("local-vault"), Some(&entropy), None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+            .map_err(|e| VaultError::Io(format!("Windows no pudo proteger la clave: {e}")))?;
+        Ok(take(out))
+    }
+}
+
+pub fn unprotect(data: &[u8]) -> Result<SecretSlice<u8>, VaultError> {
+    let mut out = CRYPT_INTEGER_BLOB::default();
+    let entropy = blob(ENTROPY);
+    unsafe {
+        CryptUnprotectData(&blob(data), None, Some(&entropy), None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+            .map_err(|_| VaultError::Io("La clave guardada no se puede usar con esta cuenta de Windows".into()))?;
+        Ok(SecretSlice::from(take(out)))
+    }
+}
+
+/// Dónde vive la clave protegida.
+pub struct KeyStore {
+    path: PathBuf,
+}
+
+impl KeyStore {
+    pub fn in_dir(dir: &Path) -> KeyStore {
+        KeyStore { path: dir.join(STORE_NAME) }
+    }
+    pub fn save(&self, key: &SecretSlice<u8>) -> Result<(), VaultError> {
+        let protected = protect(key.expose_secret())?;
+        if let Some(dir) = self.path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = self.path.with_extension("dpapi.tmp");
+        std::fs::write(&tmp, protected)?;
+        std::fs::rename(&tmp, &self.path)?;
+        Ok(())
+    }
+
+    /// `None` si todavía no hay clave guardada.
+    pub fn load(&self) -> Result<Option<SecretSlice<u8>>, VaultError> {
+        match std::fs::read(&self.path) {
+            Ok(blob) => unprotect(&blob).map(Some),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{model::Credentials, vault::Vault};
+    use secrecy::ExposeSecret;
+    use sha2::{Digest, Sha256};
+
+    fn between<'a>(s: &'a str, a: &str, b: &str) -> &'a str {
+        let start = s.find(a).unwrap() + a.len();
+        &s[start..start + s[start..].find(b).unwrap()]
+    }
+
+    #[test]
+    fn generated_key_is_keepass_xml_v2() {
+        let key = generate().unwrap();
+        let text = std::str::from_utf8(key.expose_secret()).unwrap();
+        assert!(text.starts_with("<?xml"));
+        assert_eq!(between(text, "<Version>", "</Version>"), "2.0");
+        let hex: String = between(text, "\">", "</Data>").split_whitespace().collect();
+        assert_eq!(hex.len(), 64);
+        let bytes = hex::decode(&hex).unwrap();
+        let hash = hex::encode_upper(&Sha256::digest(&bytes)[..4]);
+        assert_eq!(between(text, "Hash=\"", "\""), hash);
+    }
+
+    #[test]
+    fn two_keys_differ() {
+        assert_ne!(generate().unwrap().expose_secret(), generate().unwrap().expose_secret());
+    }
+
+    #[test]
+    fn protect_roundtrip_hides_the_key() {
+        let key = generate().unwrap();
+        let blob = protect(key.expose_secret()).unwrap();
+        let text = std::str::from_utf8(key.expose_secret()).unwrap();
+        let first_group = between(text, "\">", "</Data>").split_whitespace().next().unwrap();
+        assert!(!blob.windows(first_group.len()).any(|w| w == first_group.as_bytes()));
+        assert_eq!(unprotect(&blob).unwrap().expose_secret(), key.expose_secret());
+    }
+
+    #[test]
+    fn unprotect_garbage_is_error() {
+        assert!(unprotect(b"esto no es un blob de DPAPI").is_err());
+    }
+
+    #[test]
+    fn keystore_save_then_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = KeyStore::in_dir(&dir.path().join("sub"));
+        assert!(store.load().unwrap().is_none());
+        let key = generate().unwrap();
+        store.save(&key).unwrap();
+        assert_eq!(store.load().unwrap().unwrap().expose_secret(), key.expose_secret());
+    }
+
+    #[test]
+    fn vault_opens_with_generated_key_only() {
+        let c = Credentials::from_key(generate().unwrap());
+        let bytes = Vault::create(&c).unwrap().to_bytes(&c).unwrap();
+        assert!(Vault::from_bytes(&bytes, &c).is_ok());
+        let other = Credentials::from_key(generate().unwrap());
+        assert_eq!(Vault::from_bytes(&bytes, &other).err(), Some(VaultError::BadCredentials));
+    }
+}

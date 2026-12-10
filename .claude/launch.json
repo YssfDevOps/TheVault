@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "ui-preview", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--config", ".superpowers/preview/vite.config.ts"], "port": 5199 }
+  ]
+}

@@ -11,8 +11,6 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 pub enum VaultError {
     #[error("Contraseña o archivo clave incorrectos")]
     BadCredentials,
-    #[error("La contraseña maestra necesita al menos 12 caracteres")]
-    WeakPassword,
     #[error("El archivo está dañado o no es una bóveda")]
     Corrupt,
     #[error("Solo se admiten bóvedas KDBX 4")]
@@ -49,6 +47,11 @@ impl Credentials {
             .transpose()
             .map_err(|e| VaultError::Io(format!("No se pudo leer el archivo clave: {e}")))?;
         Ok(Self { password, key_file })
+    }
+
+    /// Solo archivo clave, sin contraseña: así abre la app la bóveda.
+    pub fn from_key(key_file: SecretSlice<u8>) -> Self {
+        Self { password: SecretString::from(String::new()), key_file: Some(key_file) }
     }
 }
 

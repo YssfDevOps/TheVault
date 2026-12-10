@@ -69,3 +69,27 @@ fn keepassxc_reads_our_entries() {
     assert!(ok);
     assert_eq!(out.trim(), "yo@correo.es");
 }
+
+#[test]
+fn keepassxc_opens_with_exported_key_file_only() {
+    use secrecy::ExposeSecret;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v.kdbx");
+    let key_path = dir.path().join("v.keyx");
+    let key = local_vault_lib::keyfile::generate().unwrap();
+    std::fs::write(&key_path, key.expose_secret()).unwrap();
+    let creds = Credentials::from_key(key);
+    std::fs::write(&path, Vault::create(&creds).unwrap().to_bytes(&creds).unwrap()).unwrap();
+
+    let exe = std::env::var_os("KEEPASSXC_CLI")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| r"C:\Program Files\KeePassXC\keepassxc-cli.exe".into());
+    let out = Command::new(exe)
+        .args(["ls", "-q", "--no-password", "-k"])
+        .arg(&key_path)
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Comandos/"));
+}
