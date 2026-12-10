@@ -4,10 +4,9 @@ use tauri::{Emitter, Manager, RunEvent};
 
 use crate::{
     clipboard,
-    commands::{self, lock_now, AppState},
+    commands::{self, AppState},
     core::Core,
     settings::Settings,
-    winsession,
 };
 
 pub fn run() {
@@ -20,13 +19,11 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState(Mutex::new(Core::new(Settings::default_path(), Instant::now()))))
+        .manage(AppState(Mutex::new(Core::new(Settings::default_path()))))
         .invoke_handler(tauri::generate_handler![
             commands::status,
             commands::create_vault,
-            commands::unlock,
-            commands::lock,
-            commands::touch,
+            commands::import_vault,
             commands::search,
             commands::get_entry,
             commands::add_entry,
@@ -44,11 +41,6 @@ pub fn run() {
         ])
         .setup(|app| {
             start_timer(app.handle().clone());
-            let handle = app.handle().clone();
-            // Bloquear también cuando se bloquea la sesión de Windows (Win+L, suspensión).
-            winsession::on_session_lock(move || {
-                lock_now(&handle.state::<AppState>(), &handle, "windows");
-            });
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -57,7 +49,7 @@ pub fn run() {
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
             // Al cerrar, no dejar una contraseña en el portapapeles.
-            if let Some(seq) = handle.state::<AppState>().with(|c| c.lock()) {
+            if let Some(seq) = handle.state::<AppState>().with(|c| c.close()) {
                 let _ = clipboard::clear_if_unchanged(seq);
             }
         }
@@ -67,13 +59,9 @@ pub fn run() {
 fn start_timer(app: tauri::AppHandle) {
     thread::spawn(move || loop {
         thread::sleep(Duration::from_millis(500));
-        let tick = app.state::<AppState>().with(|c| c.tick(Instant::now()));
-        if let Some(seq) = tick.clear_clipboard {
+        if let Some(seq) = app.state::<AppState>().with(|c| c.tick(Instant::now())) {
             let _ = clipboard::clear_if_unchanged(seq);
             let _ = app.emit("clipboard-cleared", ());
-        }
-        if tick.locked {
-            let _ = app.emit("vault-locked", "inactividad");
         }
     });
 }

@@ -10,13 +10,12 @@ use crate::model::VaultError;
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub vault_path: Option<PathBuf>,
-    pub lock_minutes: u8,
     pub clipboard_seconds: u16,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { vault_path: None, lock_minutes: 5, clipboard_seconds: 20 }
+        Self { vault_path: None, clipboard_seconds: 20 }
     }
 }
 
@@ -48,11 +47,8 @@ impl Settings {
         Ok(())
     }
 
-    /// Comprueba los rangos: bloqueo de 1 a 60 min, portapapeles de 5 a 120 s.
+    /// Comprueba los rangos: portapapeles de 5 a 120 s.
     pub fn validate(&self) -> Result<(), VaultError> {
-        if !(1..=60).contains(&self.lock_minutes) {
-            return Err(VaultError::Invalid("El bloqueo debe estar entre 1 y 60 minutos".into()));
-        }
         if !(5..=120).contains(&self.clipboard_seconds) {
             return Err(VaultError::Invalid(
                 "El borrado del portapapeles debe estar entre 5 y 120 segundos".into(),
@@ -76,7 +72,7 @@ mod tests {
     fn save_then_load() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sub").join("settings.json");
-        let s = Settings { vault_path: Some(r"D:\Bóveda\mía.kdbx".into()), lock_minutes: 15, clipboard_seconds: 45 };
+        let s = Settings { vault_path: Some(r"D:\Bóveda\mía.kdbx".into()), clipboard_seconds: 45 };
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path), s);
     }
@@ -88,7 +84,7 @@ mod tests {
         std::fs::write(&path, "{ esto no es json").unwrap();
         assert_eq!(Settings::load(&path), Settings::default());
         // Valores fuera de rango, p. ej. editados a mano, vuelven al valor por defecto.
-        std::fs::write(&path, r#"{"vaultPath":null,"lockMinutes":0,"clipboardSeconds":9999}"#).unwrap();
+        std::fs::write(&path, r#"{"vaultPath":null,"clipboardSeconds":9999}"#).unwrap();
         assert_eq!(Settings::load(&path), Settings::default());
     }
 
@@ -97,8 +93,6 @@ mod tests {
         let ok = Settings::default();
         assert!(ok.validate().is_ok());
         for bad in [
-            Settings { lock_minutes: 0, ..Settings::default() },
-            Settings { lock_minutes: 61, ..Settings::default() },
             Settings { clipboard_seconds: 4, ..Settings::default() },
             Settings { clipboard_seconds: 121, ..Settings::default() },
         ] {
@@ -107,13 +101,13 @@ mod tests {
     }
 
     #[test]
-    fn settings_json_has_only_three_keys() {
+    fn settings_json_has_only_two_keys() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         Settings::default().save(&path).unwrap();
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let mut keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["clipboardSeconds", "lockMinutes", "vaultPath"]);
+        assert_eq!(keys, ["clipboardSeconds", "vaultPath"]);
     }
 }

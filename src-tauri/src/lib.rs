@@ -9,5 +9,4 @@ pub mod session;
 pub mod core;
 pub mod app;
 mod commands;
-mod winsession;
 pub mod keyfile;

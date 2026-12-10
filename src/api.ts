@@ -32,15 +32,21 @@ export interface EntrySummary {
   interpreter: Interpreter | null;
 }
 
-export interface Status {
-  unlocked: boolean;
+/** Estado al arrancar: la bóveda abierta, o por qué no se pudo abrir sola. */
+export interface Startup {
+  open: boolean;
   vaultPath: string | null;
-  vaultExists: boolean;
+  problem: VaultError | null;
+}
+
+/** Copia exportada: la bóveda y su archivo clave. */
+export interface Backup {
+  vault: string;
+  key: string;
 }
 
 export interface Settings {
   vaultPath: string | null;
-  lockMinutes: number;
   clipboardSeconds: number;
 }
 
@@ -60,11 +66,12 @@ export interface Generated {
 
 export type ErrorCode =
   | "BadCredentials"
-  | "WeakPassword"
   | "Corrupt"
   | "Unsupported"
   | "Conflict"
   | "Locked"
+  | "NoVault"
+  | "MissingKey"
   | "NotFound"
   | "Invalid"
   | "Io";
@@ -76,12 +83,13 @@ export interface VaultError {
 }
 
 const MESSAGES: Record<ErrorCode, string> = {
-  BadCredentials: "Contraseña o archivo clave incorrectos",
-  WeakPassword: "La contraseña maestra necesita al menos 12 caracteres",
+  BadCredentials: "Ese archivo clave no abre esta bóveda",
   Corrupt: "El archivo está dañado o no es una bóveda",
   Unsupported: "Solo se admiten bóvedas KDBX 4",
   Conflict: "La bóveda ha cambiado en el disco",
-  Locked: "La bóveda está bloqueada",
+  Locked: "La bóveda no está abierta",
+  NoVault: "Todavía no hay ninguna bóveda",
+  MissingKey: "Este PC no tiene la clave de esa bóveda",
   NotFound: "La entrada ya no existe",
   Invalid: "Revisa los datos",
   Io: "No se pudo acceder al archivo",
@@ -107,20 +115,16 @@ export const DEFAULT_GENERATOR: GeneratorOptions = {
 };
 
 export const api = {
-  status: () => invoke<Status>("status"),
-  createVault: (path: string, password: string, keyFile: string | null) =>
-    invoke<void>("create_vault", { path, password, keyFile }),
-  unlock: (path: string, password: string, keyFile: string | null) =>
-    invoke<void>("unlock", { path, password, keyFile }),
-  lock: () => invoke<void>("lock"),
-  touch: () => invoke<void>("touch"),
+  status: () => invoke<Startup>("status"),
+  createVault: (path: string) => invoke<void>("create_vault", { path }),
+  importVault: (path: string, keyFile: string) => invoke<void>("import_vault", { path, keyFile }),
   search: (query: string) => invoke<EntrySummary[]>("search", { query }),
   getEntry: (id: string) => invoke<EntryInput>("get_entry", { id }),
   addEntry: (input: EntryInput) => invoke<string>("add_entry", { input }),
   updateEntry: (id: string, input: EntryInput) => invoke<void>("update_entry", { id, input }),
   deleteEntry: (id: string) => invoke<void>("delete_entry", { id }),
   reloadVault: () => invoke<void>("reload_vault"),
-  exportVault: (dest: string) => invoke<void>("export_vault", { dest }),
+  exportVault: (dest: string) => invoke<Backup>("export_vault", { dest }),
   copyPassword: (id: string) => invoke<number>("copy_password", { id }),
   copyGenerated: (password: string) => invoke<number>("copy_generated", { password }),
   copyUsername: (id: string) => invoke<void>("copy_username", { id }),
@@ -128,8 +132,6 @@ export const api = {
   generatePassword: (options: GeneratorOptions) => invoke<Generated>("generate_password", { options }),
   getSettings: () => invoke<Settings>("get_settings"),
   setSettings: (settings: Settings) => invoke<void>("set_settings", { settings }),
-  onLocked: (f: (reason: string) => void): Promise<UnlistenFn> =>
-    listen<string>("vault-locked", (e) => f(e.payload)),
   onClipboardCleared: (f: () => void): Promise<UnlistenFn> => listen("clipboard-cleared", () => f()),
 };
 

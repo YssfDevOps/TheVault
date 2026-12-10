@@ -21,11 +21,7 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "command", label: "Comandos" },
 ];
 
-interface Props {
-  onLock?: () => void;
-}
-
-export function VaultList({ onLock }: Props) {
+export function VaultList() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [entries, setEntries] = useState<EntrySummary[] | null>(null);
@@ -202,9 +198,6 @@ export function VaultList({ onLock }: Props) {
           </button>
           <button type="button" onClick={() => setDialog("settings")}>
             Ajustes
-          </button>
-          <button type="button" className="lock" onClick={onLock}>
-            Bloquear
           </button>
         </header>
 

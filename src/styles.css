@@ -269,50 +269,17 @@ select:focus {
   color: #fff;
 }
 
-.unlock-reason {
-  margin: 0;
-  color: var(--brass-soft);
-}
-
-.unlock-file {
-  margin: 0;
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: baseline;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid var(--pine-line);
-  border-radius: var(--r-sm);
-}
-
-.unlock-file > span {
-  font-family: var(--mono);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.unlock .field span {
-  color: #c9d6cf;
-}
-
-.unlock input {
-  background: #0f2420;
-  border-color: var(--pine-line);
+.unlock .hint strong {
   color: #fff;
+  font-family: var(--mono);
+  font-weight: 500;
 }
 
 .unlock .hint,
-.unlock-keyfile,
 .unlock-switch {
   margin: 0;
   color: #a9bcb3;
   font-size: 0.88rem;
-}
-
-.unlock-keyfile span {
-  font-family: var(--mono);
-  margin-right: 0.5rem;
 }
 
 .unlock .primary {
@@ -503,12 +470,6 @@ select:focus {
   gap: 0.4rem;
   padding: 0.7rem 1rem;
   border-bottom: 1px solid var(--line);
-}
-
-.topbar .lock {
-  background: var(--pine);
-  border-color: var(--pine);
-  color: #fff;
 }
 
 .pane {

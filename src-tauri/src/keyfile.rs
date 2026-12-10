@@ -18,7 +18,6 @@ use zeroize::Zeroize;
 
 use crate::model::VaultError;
 
-pub const STORE_NAME: &str = "clave.dpapi";
 
 /// Separa esta clave de cualquier otro dato que la misma cuenta proteja con DPAPI.
 const ENTROPY: &[u8] = b"local-vault/clave-boveda/v1";
@@ -78,14 +77,24 @@ pub fn unprotect(data: &[u8]) -> Result<SecretSlice<u8>, VaultError> {
     }
 }
 
-/// Dónde vive la clave protegida.
+/// Dónde vive la clave protegida de una bóveda: una por bóveda, para que crear otra
+/// nunca deje a la anterior sin su clave.
 pub struct KeyStore {
     path: PathBuf,
 }
 
 impl KeyStore {
-    pub fn in_dir(dir: &Path) -> KeyStore {
-        KeyStore { path: dir.join(STORE_NAME) }
+    pub fn for_vault(dir: &Path, vault: &Path) -> KeyStore {
+        let id = vault.to_string_lossy().to_lowercase();
+        let tag = hex::encode(&Sha256::digest(id.as_bytes())[..8]);
+        KeyStore { path: dir.join(format!("clave-{tag}.dpapi")) }
+    }
+
+    pub fn delete(&self) -> Result<(), VaultError> {
+        match std::fs::remove_file(&self.path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
     }
     pub fn save(&self, key: &SecretSlice<u8>) -> Result<(), VaultError> {
         let protected = protect(key.expose_secret())?;
@@ -156,11 +165,16 @@ mod tests {
     #[test]
     fn keystore_save_then_load() {
         let dir = tempfile::tempdir().unwrap();
-        let store = KeyStore::in_dir(&dir.path().join("sub"));
+        let store = KeyStore::for_vault(&dir.path().join("sub"), Path::new(r"C:\b\v.kdbx"));
         assert!(store.load().unwrap().is_none());
         let key = generate().unwrap();
         store.save(&key).unwrap();
         assert_eq!(store.load().unwrap().unwrap().expose_secret(), key.expose_secret());
+        // Otra bóveda no ve esa clave; la misma ruta con otras mayúsculas, sí.
+        assert!(KeyStore::for_vault(&dir.path().join("sub"), Path::new(r"C:\b\otra.kdbx")).load().unwrap().is_none());
+        assert!(KeyStore::for_vault(&dir.path().join("sub"), Path::new(r"c:\B\V.kdbx")).load().unwrap().is_some());
+        store.delete().unwrap();
+        assert!(store.load().unwrap().is_none());
     }
 
     #[test]

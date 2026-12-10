@@ -17,8 +17,12 @@ pub enum VaultError {
     Unsupported,
     #[error("La bóveda ha cambiado en el disco")]
     Conflict,
-    #[error("La bóveda está bloqueada")]
+    #[error("La bóveda no está abierta")]
     Locked,
+    #[error("Todavía no hay ninguna bóveda")]
+    NoVault,
+    #[error("Este PC no tiene la clave de esa bóveda")]
+    MissingKey,
     #[error("La entrada ya no existe")]
     NotFound,
     #[error("{0}")]

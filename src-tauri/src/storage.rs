@@ -111,6 +111,11 @@ impl VaultFile {
     pub fn path(&self) -> &Path {
         &self.path
     }
+
+    /// El archivo clave con el que se abrió, para exportarlo junto a la copia.
+    pub fn key_file(&self) -> Option<&secrecy::SecretSlice<u8>> {
+        self.creds.key_file.as_ref()
+    }
 }
 
 #[cfg(test)]

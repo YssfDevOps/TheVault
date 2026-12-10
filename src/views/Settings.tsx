@@ -1,7 +1,7 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, errorText, type Settings } from "../api";
-import { fileName } from "./Unlock";
+import { fileName } from "./Welcome";
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -29,8 +29,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     const dest = await save({ defaultPath: `${base}-copia-${date}.kdbx`, filters: [{ name: "Bóveda KeePass", extensions: ["kdbx"] }] });
     if (!dest) return;
     try {
-      await api.exportVault(dest);
-      setInfo(`Copia guardada en ${dest}. Se abre con la misma contraseña maestra.`);
+      const backup = await api.exportVault(dest);
+      setInfo(`Copia guardada en ${backup.vault}, con su archivo clave en ${fileName(backup.key)}. Guarda los dos juntos.`);
       setError(null);
     } catch (err) {
       setError(errorText(err));
@@ -51,16 +51,6 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         {settings && (
           <>
             <label className="field">
-              <span>Bloquear tras estos minutos sin usarla</span>
-              <input
-                type="number"
-                min={1}
-                max={60}
-                value={settings.lockMinutes}
-                onChange={(e) => setSettings({ ...settings, lockMinutes: Number(e.target.value) })}
-              />
-            </label>
-            <label className="field">
               <span>Borrar del portapapeles las contraseñas copiadas tras estos segundos</span>
               <input
                 type="number"
@@ -72,7 +62,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             </label>
             <div className="field">
               <span>Copia de seguridad</span>
-              <p className="hint">Guarda una copia cifrada donde quieras, por ejemplo en un USB. Sigue cifrada con tu contraseña maestra.</p>
+              <p className="hint">Guarda una copia cifrada donde quieras, por ejemplo en un USB. Al lado se guarda su archivo clave (.keyx): lo necesitas para abrirla en otro PC o en KeePassXC.</p>
               <button type="button" onClick={exportCopy}>
                 Exportar una copia
               </button>

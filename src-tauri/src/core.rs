@@ -4,11 +4,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::{
+    keyfile::{self, KeyStore},
     model::{Credentials, EntryInput, EntrySummary, VaultError},
     session::Session,
     settings::Settings,
@@ -19,16 +20,16 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    pub unlocked: bool,
+    pub open: bool,
     pub vault_path: Option<PathBuf>,
-    pub vault_exists: bool,
 }
 
-/// Lo que el temporizador debe hacer en este instante.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Tick {
-    pub locked: bool,
-    pub clear_clipboard: Option<u32>,
+/// Rutas de la copia exportada.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Backup {
+    pub vault: PathBuf,
+    pub key: PathBuf,
 }
 
 pub struct Core {
@@ -38,66 +39,80 @@ pub struct Core {
 }
 
 impl Core {
-    pub fn new(settings_path: PathBuf, now: Instant) -> Core {
+    pub fn new(settings_path: PathBuf) -> Core {
         let settings = Settings::load(&settings_path);
-        let session = Session::new(lock_after(&settings), now);
-        Core { session, settings, settings_path }
+        Core { session: Session::default(), settings, settings_path }
     }
 
     pub fn status(&self) -> Status {
-        Status {
-            unlocked: self.session.is_unlocked(),
-            vault_exists: self.settings.vault_path.as_deref().is_some_and(Path::is_file),
-            vault_path: self.settings.vault_path.clone(),
+        Status { open: self.session.is_open(), vault_path: self.settings.vault_path.clone() }
+    }
+
+    fn key_store(&self, vault: &Path) -> KeyStore {
+        let dir = self.settings_path.parent().unwrap_or(Path::new("."));
+        KeyStore::for_vault(dir, vault)
+    }
+
+    /// Abre la última bóveda con la clave que este PC guarda para ella.
+    pub fn open_saved(&mut self) -> Result<(), VaultError> {
+        let path = match &self.settings.vault_path {
+            Some(p) if p.is_file() => p.clone(),
+            _ => return Err(VaultError::NoVault),
+        };
+        let key = self.key_store(&path).load()?.ok_or(VaultError::MissingKey)?;
+        let file = VaultFile::open(&path, Credentials::from_key(key))?;
+        self.opened(file);
+        Ok(())
+    }
+
+    /// Crea una bóveda con una clave nueva y la deja abierta.
+    pub fn create_vault(&mut self, path: &Path) -> Result<(), VaultError> {
+        if path.exists() {
+            return Err(VaultError::Invalid("Ya existe un archivo con ese nombre".into()));
+        }
+        let key = keyfile::generate()?;
+        let store = self.key_store(path);
+        // Primero la clave: nunca debe quedar una bóveda sin su clave guardada.
+        store.save(&key)?;
+        match VaultFile::create(path, Credentials::from_key(key)) {
+            Ok(file) => {
+                self.opened(file);
+                Ok(())
+            }
+            Err(e) => {
+                let _ = store.delete();
+                Err(e)
+            }
         }
     }
 
-    pub fn create_vault(
-        &mut self,
-        path: &Path,
-        password: SecretString,
-        key_file: Option<&Path>,
-        now: Instant,
-    ) -> Result<(), VaultError> {
-        let file = VaultFile::create(path, Credentials::new(password, key_file)?)?;
-        self.opened(file, now);
+    /// Abre una bóveda existente con su archivo clave y recuerda la clave en este PC.
+    pub fn import_vault(&mut self, path: &Path, key_file: &Path) -> Result<(), VaultError> {
+        let creds = Credentials::new(SecretString::from(String::new()), Some(key_file))?;
+        let file = VaultFile::open(path, creds)?;
+        if let Some(key) = file.key_file() {
+            self.key_store(path).save(key)?;
+        }
+        self.opened(file);
         Ok(())
     }
 
-    pub fn unlock(
-        &mut self,
-        path: &Path,
-        password: SecretString,
-        key_file: Option<&Path>,
-        now: Instant,
-    ) -> Result<(), VaultError> {
-        let file = VaultFile::open(path, Credentials::new(password, key_file)?)?;
-        self.opened(file, now);
-        Ok(())
-    }
-
-    fn opened(&mut self, file: VaultFile, now: Instant) {
+    fn opened(&mut self, file: VaultFile) {
         if self.settings.vault_path.as_deref() != Some(file.path()) {
             self.settings.vault_path = Some(file.path().to_path_buf());
             // Recordar la ruta es una comodidad: si falla, la bóveda se abre igual.
             let _ = self.settings.save(&self.settings_path);
         }
-        self.session.unlock(file, now);
+        self.session.open(file);
     }
 
-    pub fn lock(&mut self) -> Option<u32> {
-        self.session.lock()
+    pub fn close(&mut self) -> Option<u32> {
+        self.session.close()
     }
 
-    pub fn touch(&mut self, now: Instant) {
-        self.session.touch(now);
-    }
-
-    pub fn tick(&mut self, now: Instant) -> Tick {
-        if self.session.is_expired(now) {
-            return Tick { locked: true, clear_clipboard: self.session.lock() };
-        }
-        Tick { locked: false, clear_clipboard: self.session.clipboard_due(now) }
+    /// Secuencia del portapapeles que toca borrar ahora, si hay.
+    pub fn tick(&mut self, now: Instant) -> Option<u32> {
+        self.session.clipboard_due(now)
     }
 
     pub fn search(&mut self, query: &str) -> Result<Vec<EntrySummary>, VaultError> {
@@ -137,8 +152,19 @@ impl Core {
         self.session.file()?.reload()
     }
 
-    pub fn export(&mut self, dest: &Path) -> Result<(), VaultError> {
-        self.session.file()?.export_to(dest)
+    /// Copia de la bóveda en `dest` y su archivo clave al lado, con extensión `.keyx`.
+    pub fn export(&mut self, dest: &Path) -> Result<Backup, VaultError> {
+        let file = self.session.file()?;
+        let key_path = dest.with_extension("keyx");
+        if let Some(dir) = dest.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        file.export_to(dest)?;
+        let key = file.key_file().ok_or_else(|| VaultError::Invalid("La bóveda no tiene archivo clave".into()))?;
+        let tmp = key_path.with_extension("keyx.tmp");
+        std::fs::write(&tmp, key.expose_secret())?;
+        std::fs::rename(&tmp, &key_path)?;
+        Ok(Backup { vault: dest.to_path_buf(), key: key_path })
     }
 
     /// Texto a copiar: `password`, `username` o `command` de la entrada.
@@ -163,14 +189,9 @@ impl Core {
 
     pub fn set_settings(&mut self, settings: Settings) -> Result<(), VaultError> {
         settings.save(&self.settings_path)?;
-        self.session.set_lock_after(lock_after(&settings));
         self.settings = settings;
         Ok(())
     }
-}
-
-fn lock_after(settings: &Settings) -> Duration {
-    Duration::from_secs(u64::from(settings.lock_minutes) * 60)
 }
 
 #[cfg(test)]
@@ -178,19 +199,15 @@ mod tests {
     use super::*;
     use crate::model::{CommandInput, Interpreter, LoginInput};
 
-    const MASTER: &str = "una clave maestra larga";
-
     struct Env {
         dir: tempfile::TempDir,
         core: Core,
-        t0: Instant,
     }
 
     fn env() -> Env {
         let dir = tempfile::tempdir().unwrap();
-        let t0 = Instant::now();
-        let core = Core::new(dir.path().join("settings.json"), t0);
-        Env { dir, core, t0 }
+        let core = Core::new(dir.path().join("ajustes").join("settings.json"));
+        Env { dir, core }
     }
 
     impl Env {
@@ -199,8 +216,11 @@ mod tests {
         }
         fn created(mut self) -> Env {
             let p = self.vault();
-            self.core.create_vault(&p, MASTER.into(), None, self.t0).unwrap();
+            self.core.create_vault(&p).unwrap();
             self
+        }
+        fn fresh_core(&self) -> Core {
+            Core::new(self.dir.path().join("ajustes").join("settings.json"))
         }
     }
 
@@ -225,27 +245,84 @@ mod tests {
     }
 
     #[test]
-    fn create_unlocks_and_remembers_path() {
-        let e = env().created();
-        assert_eq!(
-            e.core.status(),
-            Status { unlocked: true, vault_path: Some(e.vault()), vault_exists: true }
-        );
-        let reloaded = Core::new(e.dir.path().join("settings.json"), e.t0);
-        assert_eq!(reloaded.status().vault_path, Some(e.vault()));
-        assert!(!reloaded.status().unlocked);
+    fn nothing_to_open_at_first() {
+        let mut e = env();
+        assert_eq!(e.core.status(), Status { open: false, vault_path: None });
+        assert_eq!(e.core.open_saved().err(), Some(VaultError::NoVault));
     }
 
     #[test]
-    fn unlock_with_wrong_password_stays_locked() {
+    fn created_vault_opens_by_itself_next_time() {
         let mut e = env().created();
-        e.core.lock();
+        assert_eq!(e.core.status(), Status { open: true, vault_path: Some(e.vault()) });
+        let id = e.core.add(login("p1")).unwrap();
+
+        let mut next = e.fresh_core();
+        assert!(!next.status().open);
+        next.open_saved().unwrap();
+        assert_eq!(next.get(id).unwrap(), login("p1"));
+    }
+
+    #[test]
+    fn missing_vault_file_is_no_vault() {
+        let e = env().created();
+        std::fs::remove_file(e.vault()).unwrap();
+        assert_eq!(e.fresh_core().open_saved().err(), Some(VaultError::NoVault));
+    }
+
+    #[test]
+    fn missing_key_is_reported() {
+        let e = env().created();
+        KeyStore::for_vault(&e.dir.path().join("ajustes"), &e.vault()).delete().unwrap();
+        assert_eq!(e.fresh_core().open_saved().err(), Some(VaultError::MissingKey));
+    }
+
+    #[test]
+    fn create_refuses_an_existing_file() {
+        let mut e = env();
+        std::fs::write(e.vault(), b"no tocar").unwrap();
         let p = e.vault();
-        let err = e.core.unlock(&p, "incorrecta-incorrecta".into(), None, e.t0).err();
-        assert_eq!(err, Some(VaultError::BadCredentials));
-        assert!(!e.core.status().unlocked);
-        e.core.unlock(&p, MASTER.into(), None, e.t0).unwrap();
-        assert!(e.core.status().unlocked);
+        assert!(matches!(e.core.create_vault(&p), Err(VaultError::Invalid(_))));
+        assert_eq!(std::fs::read(e.vault()).unwrap(), b"no tocar");
+        assert!(!e.core.status().open);
+    }
+
+    #[test]
+    fn creating_a_second_vault_keeps_the_first_key() {
+        let mut e = env().created();
+        let second = e.dir.path().join("otra.kdbx");
+        e.core.create_vault(&second).unwrap();
+        let mut c = e.fresh_core();
+        c.import_vault(&e.vault(), Path::new("no-hace-falta")).ok();
+        // La primera sigue teniendo su clave guardada.
+        let first_store = KeyStore::for_vault(&e.dir.path().join("ajustes"), &e.vault());
+        assert!(first_store.load().unwrap().is_some());
+    }
+
+    #[test]
+    fn import_with_key_file_then_opens_by_itself() {
+        let mut a = env().created();
+        let id = a.core.add(command()).unwrap();
+        let backup = a.core.export(&a.dir.path().join("copia.kdbx")).unwrap();
+
+        // Otro PC (otros ajustes): importa la copia con su archivo clave.
+        let mut b = env();
+        b.core.import_vault(&backup.vault, &backup.key).unwrap();
+        assert_eq!(b.core.get(id).unwrap(), command());
+        let mut again = b.fresh_core();
+        again.open_saved().unwrap();
+        assert_eq!(again.status().vault_path, Some(backup.vault.clone()));
+    }
+
+    #[test]
+    fn import_with_wrong_key_is_refused_and_not_remembered() {
+        let a = env().created();
+        let mut b = env();
+        let wrong = b.dir.path().join("otra.keyx");
+        std::fs::write(&wrong, keyfile::generate().unwrap().expose_secret()).unwrap();
+        assert_eq!(b.core.import_vault(&a.vault(), &wrong).err(), Some(VaultError::BadCredentials));
+        assert!(!b.core.status().open);
+        assert_eq!(b.fresh_core().open_saved().err(), Some(VaultError::NoVault));
     }
 
     #[test]
@@ -253,12 +330,11 @@ mod tests {
         let mut e = env().created();
         let id = e.core.add(login("p1")).unwrap();
         e.core.update(id, login("p2")).unwrap();
-        e.core.lock();
-        let p = e.vault();
-        e.core.unlock(&p, MASTER.into(), None, e.t0).unwrap();
-        assert_eq!(e.core.get(id).unwrap(), login("p2"));
-        e.core.delete(id).unwrap();
-        assert!(e.core.search("").unwrap().is_empty());
+        let mut next = e.fresh_core();
+        next.open_saved().unwrap();
+        assert_eq!(next.get(id).unwrap(), login("p2"));
+        next.delete(id).unwrap();
+        assert!(next.search("").unwrap().is_empty());
     }
 
     #[test]
@@ -266,27 +342,24 @@ mod tests {
         let mut e = env().created();
         let kept = e.core.add(login("p1")).unwrap();
         // KeePassXC cambia el archivo por debajo.
-        let creds = Credentials::new(MASTER.into(), None).unwrap();
-        let mut other = VaultFile::open(&e.vault(), creds).unwrap();
-        other.vault.add(command()).unwrap();
-        other.save().unwrap();
+        let mut other = e.fresh_core();
+        other.open_saved().unwrap();
+        other.add(command()).unwrap();
 
         assert_eq!(e.core.add(login("nueva")).err(), Some(VaultError::Conflict));
         assert_eq!(e.core.update(kept, login("cambiada")).err(), Some(VaultError::Conflict));
         assert_eq!(e.core.delete(kept).err(), Some(VaultError::Conflict));
-        // En memoria sigue lo mismo que se guardó por última vez.
         assert_eq!(e.core.search("").unwrap().len(), 1);
         assert_eq!(e.core.get(kept).unwrap(), login("p1"));
-        // Recargar trae lo de fuera.
         e.core.reload().unwrap();
         assert_eq!(e.core.search("").unwrap().len(), 2);
     }
 
     #[test]
-    fn locked_core_rejects_every_entry_command() {
+    fn closed_core_rejects_every_entry_command() {
         let mut e = env().created();
         let id = e.core.add(login("p")).unwrap();
-        e.core.lock();
+        e.core.close();
         assert_eq!(e.core.search("").err(), Some(VaultError::Locked));
         assert_eq!(e.core.get(id).err(), Some(VaultError::Locked));
         assert_eq!(e.core.add(login("p")).err(), Some(VaultError::Locked));
@@ -309,44 +382,30 @@ mod tests {
     }
 
     #[test]
-    fn tick_locks_after_inactivity_and_clears_clipboard() {
+    fn tick_clears_clipboard_after_configured_seconds() {
         let mut e = env().created();
-        let t0 = e.t0;
+        let t0 = Instant::now();
         e.core.password_copied(5, t0);
-        assert_eq!(e.core.tick(t0 + Duration::from_secs(19)), Tick::default());
-        assert_eq!(e.core.tick(t0 + Duration::from_secs(20)), Tick { locked: false, clear_clipboard: Some(5) });
-        e.core.touch(t0 + Duration::from_secs(60));
-        e.core.password_copied(6, t0 + Duration::from_secs(60));
-        // 5 min sin actividad desde t0+60 s: se bloquea y se borra lo pendiente.
-        let tick = e.core.tick(t0 + Duration::from_secs(360));
-        assert_eq!(tick, Tick { locked: true, clear_clipboard: Some(6) });
-        assert!(!e.core.status().unlocked);
-        assert_eq!(e.core.tick(t0 + Duration::from_secs(400)), Tick::default());
-    }
+        assert_eq!(e.core.tick(t0 + Duration::from_secs(19)), None);
+        assert_eq!(e.core.tick(t0 + Duration::from_secs(20)), Some(5));
+        assert_eq!(e.core.tick(t0 + Duration::from_secs(21)), None);
 
-    #[test]
-    fn settings_change_lock_and_clipboard_times() {
-        let mut e = env().created();
-        let t0 = e.t0;
-        let mut s = e.core.settings();
-        s.lock_minutes = 1;
-        s.clipboard_seconds = 5;
+        let s = Settings { clipboard_seconds: 5, ..e.core.settings() };
         e.core.set_settings(s.clone()).unwrap();
-        e.core.password_copied(1, t0);
-        assert_eq!(e.core.tick(t0 + Duration::from_secs(5)).clear_clipboard, Some(1));
-        assert!(e.core.tick(t0 + Duration::from_secs(60)).locked);
-        assert_eq!(Core::new(e.dir.path().join("settings.json"), t0).settings(), s);
-        let bad = Settings { lock_minutes: 0, ..s };
+        e.core.password_copied(6, t0);
+        assert_eq!(e.core.tick(t0 + Duration::from_secs(5)), Some(6));
+        assert_eq!(e.fresh_core().settings(), s);
+        let bad = Settings { clipboard_seconds: 1, ..s };
         assert!(matches!(e.core.set_settings(bad), Err(VaultError::Invalid(_))));
     }
 
     #[test]
-    fn export_writes_an_openable_copy() {
+    fn export_writes_vault_and_key_that_open_it() {
         let mut e = env().created();
         let id = e.core.add(login("p")).unwrap();
-        let dest = e.dir.path().join("copia.kdbx");
-        e.core.export(&dest).unwrap();
-        let creds = Credentials::new(MASTER.into(), None).unwrap();
-        assert_eq!(VaultFile::open(&dest, creds).unwrap().vault.get(id).unwrap(), login("p"));
+        let backup = e.core.export(&e.dir.path().join("copias").join("copia.kdbx")).unwrap();
+        assert_eq!(backup.key, e.dir.path().join("copias").join("copia.keyx"));
+        let creds = Credentials::new(SecretString::from(String::new()), Some(&backup.key)).unwrap();
+        assert_eq!(VaultFile::open(&backup.vault, creds).unwrap().vault.get(id).unwrap(), login("p"));
     }
 }

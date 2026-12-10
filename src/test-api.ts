@@ -4,16 +4,14 @@ import type { EntrySummary } from "./api";
 
 export const listeners: Record<string, ((p?: unknown) => void)[]> = {};
 
-export function emit(event: "vault-locked" | "clipboard-cleared", payload?: unknown) {
+export function emit(event: "clipboard-cleared", payload?: unknown) {
   for (const f of listeners[event] ?? []) f(payload);
 }
 
 export const mockApi = {
   status: vi.fn(),
   createVault: vi.fn(),
-  unlock: vi.fn(),
-  lock: vi.fn(),
-  touch: vi.fn(),
+  importVault: vi.fn(),
   search: vi.fn(),
   getEntry: vi.fn(),
   addEntry: vi.fn(),
@@ -28,10 +26,6 @@ export const mockApi = {
   generatePassword: vi.fn(),
   getSettings: vi.fn(),
   setSettings: vi.fn(),
-  onLocked: vi.fn(async (f: (r: string) => void) => {
-    (listeners["vault-locked"] ??= []).push(f as (p?: unknown) => void);
-    return () => {};
-  }),
   onClipboardCleared: vi.fn(async (f: () => void) => {
     (listeners["clipboard-cleared"] ??= []).push(f);
     return () => {};
@@ -41,17 +35,12 @@ export const mockApi = {
 export function resetApi() {
   for (const k of Object.keys(listeners)) delete listeners[k];
   for (const f of Object.values(mockApi)) f.mockReset();
-  mockApi.onLocked.mockImplementation(async (f: (r: string) => void) => {
-    (listeners["vault-locked"] ??= []).push(f as (p?: unknown) => void);
-    return () => {};
-  });
   mockApi.onClipboardCleared.mockImplementation(async (f: () => void) => {
     (listeners["clipboard-cleared"] ??= []).push(f);
     return () => {};
   });
-  mockApi.touch.mockResolvedValue(undefined);
   mockApi.search.mockResolvedValue([]);
-  mockApi.getSettings.mockResolvedValue({ vaultPath: "C:\\v.kdbx", lockMinutes: 5, clipboardSeconds: 20 });
+  mockApi.getSettings.mockResolvedValue({ vaultPath: "C:\\v.kdbx", clipboardSeconds: 20 });
   mockApi.generatePassword.mockResolvedValue({ password: "Gen3rada!Segura#2026", entropyBits: 129.2 });
 }
 

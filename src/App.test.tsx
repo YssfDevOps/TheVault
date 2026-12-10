@@ -1,7 +1,6 @@
-import { act, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { LOGIN, emit, mockApi, resetApi } from "./test-api";
+import { LOGIN, mockApi, resetApi } from "./test-api";
 
 vi.mock("./api", async (orig) => ({ ...(await orig<typeof import("./api")>()), api: mockApi }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn(), ask: vi.fn() }));
@@ -13,24 +12,16 @@ beforeEach(() => {
 });
 
 describe("App", () => {
-  it("bloquear desde fuera descarta un formulario a medias", async () => {
-    mockApi.status.mockResolvedValue({ unlocked: true, vaultPath: "C:\\v.kdbx", vaultExists: true });
+  it("con la bóveda abierta va directa a la lista, sin botón de bloqueo", async () => {
+    mockApi.status.mockResolvedValue({ open: true, vaultPath: "C:\\v.kdbx", problem: null });
     render(<App />);
-    await userEvent.click(await screen.findByRole("button", { name: "Nuevo login" }));
-    await userEvent.type(screen.getByLabelText("Contraseña"), "a medio escribir");
-    mockApi.status.mockResolvedValue({ unlocked: false, vaultPath: "C:\\v.kdbx", vaultExists: true });
-    act(() => emit("vault-locked", "inactividad"));
-    expect(await screen.findByLabelText("Contraseña maestra")).toHaveValue("");
-    expect(screen.queryByDisplayValue("a medio escribir")).not.toBeInTheDocument();
-    expect(screen.getByText("Se bloqueó por inactividad")).toBeInTheDocument();
+    expect(await screen.findByRole("list", { name: "Entradas" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /bloquear/i })).not.toBeInTheDocument();
   });
 
-  it("Ctrl+L bloquea", async () => {
-    mockApi.status.mockResolvedValue({ unlocked: true, vaultPath: "C:\\v.kdbx", vaultExists: true });
-    mockApi.lock.mockResolvedValue(undefined);
+  it("sin bóveda ofrece crearla", async () => {
+    mockApi.status.mockResolvedValue({ open: false, vaultPath: null, problem: { code: "NoVault" } });
     render(<App />);
-    await screen.findByRole("list", { name: "Entradas" });
-    await userEvent.keyboard("{Control>}l{/Control}");
-    expect(mockApi.lock).toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Crear bóveda" })).toBeInTheDocument();
   });
 });
