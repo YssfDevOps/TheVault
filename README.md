@@ -1,33 +1,71 @@
+<div align="center">
+
+<img src="src-tauri/icons/icon.svg" width="96" alt="local-vault icon">
+
 # local-vault
 
-Una app sencilla para Windows donde guardar contraseñas de webs y comandos de consola. Todo se guarda
-cifrado en un archivo KeePass (`.kdbx`) y la app se abre sin pedir contraseña.
+**A simple, encrypted home for your website logins and console commands on Windows.**
 
-## Empezar
+No accounts, no cloud, no master password: open the app and your vault is there.
 
-1. Instala con `local-vault_0.1.0_x64-setup.exe`.
-2. La primera vez, pulsa **Crear bóveda** y elige dónde guardarla.
-3. Desde ese momento, la app abre la bóveda sola cada vez que la inicias.
+![Windows 11](https://img.shields.io/badge/Windows-11-16302B)
+![Tauri 2](https://img.shields.io/badge/Tauri-2-C9A13B)
+![KeePass KDBX 4](https://img.shields.io/badge/KeePass-KDBX%204-5E7A6E)
+![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-1B2421)
 
-## Uso
+</div>
 
-- **Buscar**: escribe arriba a la izquierda (`Ctrl+F`).
-- **Añadir**: **Nuevo login** o **Nuevo comando** (`Ctrl+N` / `Ctrl+Shift+N`).
-- **Copiar una contraseña**: con su botón. Se borra sola del portapapeles a los 20 segundos.
-- **Generar una contraseña**: botón **Generador** (eliges la longitud y los caracteres).
-- **Copia de seguridad**: **Ajustes → Exportar una copia**. Guarda la bóveda y su clave (`.keyx`) juntas.
+---
 
-## Si cambias de PC o reinstalas Windows
+## ✨ Features
 
-La clave de la bóveda vive protegida por tu cuenta de Windows. Si cambias de PC o reinstalas, necesitas una copia exportada.
-Haz una de vez en cuando.
+- 🔐 **Encrypted storage**: everything lives in a standard KeePass file (`.kdbx`, AES-256 + Argon2id).
+- 🚪 **Opens by itself**: the vault key is protected by your Windows account, so there's nothing to type.
+- 🌐 **Website logins**: site, URL, username, password and notes.
+- ⌨️ **Console commands**: PowerShell, CMD or Bash snippets with tags and a description, one click to copy.
+- 🔎 **Instant search** across everything except passwords, with accent-insensitive matching.
+- 🎲 **Password generator**: choose the length (8–128), the character types and whether to skip look-alikes (`I l 1 O 0 o`).
+- 📋 **Clipboard cleanup**: copied passwords disappear after 20 seconds and stay out of `Win+V` history.
+- 💾 **Backups**: export a copy whenever you like. It also opens in [KeePassXC](https://keepassxc.org).
 
-Para recuperarla, pulsa **Abrir una bóveda**, elige el `.kdbx` y luego su `.keyx`. La copia también se abre en KeePassXC: deja
-la contraseña vacía y usa el `.keyx` como archivo clave.
+> The interface is in Spanish.
 
-## Compilar
+## 🚀 Getting started
 
-Necesitas Rust, Visual Studio Build Tools (C++) y Node 20+.
+1. Run the installer `local-vault_0.1.0_x64-setup.exe` (per-user, no admin rights needed).
+2. On first launch, click **Crear bóveda** and choose where to save your vault.
+3. That's it. From now on the app opens your vault automatically.
+
+## 🧭 Everyday use
+
+| To… | Do this |
+| --- | --- |
+| Search | Type in the box at the top left, or press `Ctrl+F` |
+| Add a login | **Nuevo login** or `Ctrl+N` |
+| Add a command | **Nuevo comando** or `Ctrl+Shift+N` |
+| Copy a password or command | Use the copy button in the list or in the detail view |
+| Generate a password | **Generador** |
+| Make a backup | **Ajustes → Exportar una copia** |
+
+## 💾 Backups & moving to a new PC
+
+Your vault's key is tied to your Windows account. **If you reinstall Windows or switch PCs, you'll need an exported copy**, so make one now and then.
+
+**Exportar una copia** saves two files side by side:
+
+| File | What it is |
+| --- | --- |
+| `name.kdbx` | the vault itself |
+| `name.keyx` | its key file |
+
+Keep them somewhere safe, such as a USB drive. Anyone holding both files can open the vault.
+
+To restore, click **Abrir una bóveda**, pick the `.kdbx`, then its `.keyx`.
+In KeePassXC, leave the password empty and choose the `.keyx` as the key file.
+
+## 🛠️ Building from source
+
+You'll need [Rust](https://rustup.rs) (MSVC toolchain), Visual Studio Build Tools (C++) and Node.js 20+.
 
 ```powershell
 npm ci
@@ -37,4 +75,26 @@ npm ci
 npx tauri build
 ```
 
-El instalador queda en `src-tauri\target\release\bundle\nsis\`. Las licencias de las dependencias están en [docs/licencias.md](docs/licencias.md).
+The installer ends up in `src-tauri\target\release\bundle\nsis\`.
+
+To run the tests:
+
+```powershell
+npm test
+```
+
+```powershell
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+The interoperability tests need KeePassXC 2.8 installed.
+
+## 🧱 Built with
+
+[Tauri 2](https://tauri.app) · [Rust](https://www.rust-lang.org) · [React](https://react.dev) · [`keepass`](https://crates.io/crates/keepass) crate
+
+Dependency licenses are listed in [docs/licencias.md](docs/licencias.md).
+
+## 📄 License
+
+[Apache License 2.0](LICENSE)
