@@ -43,3 +43,29 @@ fn keepassxc_opens_our_file() {
     assert!(ok);
     assert!(out.contains("Logins/") && out.contains("Comandos/"), "{out}");
 }
+
+#[test]
+fn keepassxc_reads_our_entries() {
+    use local_vault_lib::model::{EntryInput, LoginInput};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v.kdbx");
+    let creds = Credentials::new(PASSWORD.into(), None).unwrap();
+    let mut vault = Vault::create(&creds).unwrap();
+    vault
+        .add(EntryInput::Login(LoginInput {
+            site: "github.com".into(),
+            url: "https://github.com".into(),
+            username: "yo@correo.es".into(),
+            password: "pa$$wörd-ñ".into(),
+            notes: String::new(),
+        }))
+        .unwrap();
+    std::fs::write(&path, vault.to_bytes(&creds).unwrap()).unwrap();
+
+    let (ok, out) = cli(&["show", "-q", "-s", "-a", "Password"], &path, &["Logins/github.com"]);
+    assert!(ok);
+    assert_eq!(out.trim(), "pa$$wörd-ñ");
+    let (ok, out) = cli(&["show", "-q", "-a", "UserName"], &path, &["Logins/github.com"]);
+    assert!(ok);
+    assert_eq!(out.trim(), "yo@correo.es");
+}
