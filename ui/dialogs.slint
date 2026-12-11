@@ -293,9 +293,10 @@ export component SettingsDialog inherits Overlay {
 
     HorizontalLayout {
         spacing: 8px;
-        alignment: start;
         Btn { kind: "primary"; text: "Guardar"; clicked => { State.save-settings(root.seconds); } }
         Btn { kind: "ghost"; text: "Cancelar"; clicked => { State.show-settings = false; } }
+        Rectangle { horizontal-stretch: 1; }
+        Text { text: "The Vault 1.0 · Hecho con Slint"; color: Theme.moss; font-size: 12px; vertical-alignment: center; }
     }
 }
 

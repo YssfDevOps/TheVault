@@ -1,17 +1,20 @@
 <div align="center">
 
-<img src="src-tauri/icons/icon.svg" width="96" alt="local-vault icon">
+<img src="assets/icon.svg" width="112" alt="The Vault logo: a vault door with a brass handwheel">
 
-# local-vault
+# The Vault
 
-**A simple, encrypted home for your website logins and console commands on Windows.**
+**Your website passwords and console commands, encrypted and one click away.**
 
-No accounts, no cloud, no master password: open the app and your vault is there.
+A tiny native Windows app. No browser engine, no cloud, no accounts, no master password.
 
-![Windows 11](https://img.shields.io/badge/Windows-11-16302B)
-![Tauri 2](https://img.shields.io/badge/Tauri-2-C9A13B)
-![KeePass KDBX 4](https://img.shields.io/badge/KeePass-KDBX%204-5E7A6E)
-![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-1B2421)
+![Windows 11](https://img.shields.io/badge/Windows-11-13302A)
+![Rust](https://img.shields.io/badge/Rust-native-C9A13B)
+![KeePass KDBX 4](https://img.shields.io/badge/KeePass-KDBX%204-4F7466)
+![~7 MB RAM](https://img.shields.io/badge/RAM-~7%20MB-2E7472)
+![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-18221F)
+
+<img src="docs/screenshots/login.png" width="780" alt="The Vault showing a saved login">
 
 </div>
 
@@ -19,39 +22,67 @@ No accounts, no cloud, no master password: open the app and your vault is there.
 
 ## ✨ Features
 
-- 🔐 **Encrypted storage**: everything lives in a standard KeePass file (`.kdbx`, AES-256 + Argon2id).
+- 🔐 **Encrypted vault**: everything lives in a standard KeePass file (`.kdbx`, AES-256 + Argon2id).
 - 🚪 **Opens by itself**: the vault key is protected by your Windows account, so there's nothing to type.
-- 🌐 **Website logins**: site, URL, username, password and notes.
-- ⌨️ **Console commands**: PowerShell, CMD or Bash snippets with tags and a description, one click to copy.
-- 🔎 **Instant search** across everything except passwords, with accent-insensitive matching.
-- 🎲 **Password generator**: choose the length (8–128), the character types and whether to skip look-alikes (`I l 1 O 0 o`).
+- 🌐 **Logins**: site, URL, username, password and notes. Copy the password with one click.
+- ⌨️ **Commands**: PowerShell, CMD or Bash snippets with tags and a description.
+- 🔎 **Instant search** across everything except passwords, with tabs for logins and commands.
+- 🎲 **Password generator**: pick the length, the character types and whether to skip look-alikes (`I l 1 O 0 o`).
 - 📋 **Clipboard cleanup**: copied passwords disappear after 20 seconds and stay out of `Win+V` history.
 - 💾 **Backups**: export a copy whenever you like. It also opens in [KeePassXC](https://keepassxc.org).
 
 > The interface is in Spanish.
 
+## 🪶 Light by design
+
+The Vault draws its own interface with a native renderer instead of embedding a web browser.
+
+| | The Vault | Typical web-view app |
+| --- | --- | --- |
+| Processes | **1** | 6–7 |
+| Private memory with a vault open | **~7 MB** | ~165 MB |
+| CPU while idle | **~0%** (no background timers) | small but constant |
+| Start-up | **~60 ms** to window | — |
+
+The comparison was measured on the same machine against this project's previous WebView2-based version.
+
+## 🖼️ A closer look
+
+<table>
+<tr>
+<td><img src="docs/screenshots/command.png" alt="A saved PowerShell command"></td>
+<td><img src="docs/screenshots/generator.png" alt="The password generator"></td>
+</tr>
+<tr>
+<td align="center">Commands, ready to copy</td>
+<td align="center">Password generator</td>
+</tr>
+</table>
+
 ## 🚀 Getting started
 
-1. Run the installer `local-vault_0.1.0_x64-setup.exe` (per-user, no admin rights needed).
+1. Put `TheVault.exe` anywhere you like (for example in `C:\Programs\TheVault`) and pin it to Start or the taskbar.
 2. On first launch, click **Crear bóveda** and choose where to save your vault.
-3. That's it. From now on the app opens your vault automatically.
+3. That's it. From now on The Vault opens your vault automatically.
 
-## 🧭 Everyday use
+<img src="docs/screenshots/welcome.png" width="520" alt="The Vault welcome screen">
 
-| To… | Do this |
+## ⌨️ Shortcuts
+
+| Keys | Action |
 | --- | --- |
-| Search | Type in the box at the top left, or press `Ctrl+F` |
-| Add a login | **Nuevo login** or `Ctrl+N` |
-| Add a command | **Nuevo comando** or `Ctrl+Shift+N` |
-| Copy a password or command | Use the copy button in the list or in the detail view |
-| Generate a password | **Generador** |
-| Make a backup | **Ajustes → Exportar una copia** |
+| `Ctrl+F` | Search |
+| `Ctrl+N` | New login |
+| `Ctrl+Shift+N` | New command |
+| `Enter` | Save the form |
+| `Esc` | Close a dialog, cancel a form or clear the search |
+| Double-click an entry | Copy its password or command |
 
 ## 💾 Backups & moving to a new PC
 
 Your vault's key is tied to your Windows account. **If you reinstall Windows or switch PCs, you'll need an exported copy**, so make one now and then.
 
-**Exportar una copia** saves two files side by side:
+**Ajustes → Exportar una copia** saves two files side by side:
 
 | File | What it is |
 | --- | --- |
@@ -63,37 +94,29 @@ Keep them somewhere safe, such as a USB drive. Anyone holding both files can ope
 To restore, click **Abrir una bóveda**, pick the `.kdbx`, then its `.keyx`.
 In KeePassXC, leave the password empty and choose the `.keyx` as the key file.
 
+Your settings and the protected key live in `%LOCALAPPDATA%\TheVault`.
+
 ## 🛠️ Building from source
 
-You'll need [Rust](https://rustup.rs) (MSVC toolchain), Visual Studio Build Tools (C++) and Node.js 20+.
+You'll need [Rust](https://rustup.rs) 1.95+ with the MSVC toolchain and Visual Studio Build Tools (C++).
 
 ```powershell
-npm ci
+cargo build --release
 ```
 
-```powershell
-npx tauri build
-```
+The app is `target\release\TheVault.exe`.
 
-The installer ends up in `src-tauri\target\release\bundle\nsis\`.
-
-To run the tests:
-
-```powershell
-npm test
-```
-
-```powershell
-cargo test --manifest-path src-tauri/Cargo.toml
-```
-
-The interoperability tests need KeePassXC 2.8 installed.
+| Command | What it does |
+| --- | --- |
+| `cargo test` | Runs the tests. The interoperability tests need KeePassXC 2.8 installed. |
+| `cargo run --example shots -- shots` | Renders every screen to PNG without opening a window. |
 
 ## 🧱 Built with
 
-[Tauri 2](https://tauri.app) · [Rust](https://www.rust-lang.org) · [React](https://react.dev) · [`keepass`](https://crates.io/crates/keepass) crate
+[Rust](https://www.rust-lang.org) · [Slint](https://slint.dev) · [`keepass`](https://crates.io/crates/keepass) · [`rfd`](https://crates.io/crates/rfd)
 
-Dependency licenses are listed in [docs/licencias.md](docs/licencias.md).
+Made with Slint, used under the Slint Royalty-free License 2.0. Dependency licenses are listed in
+[docs/licencias.md](docs/licencias.md).
 
 ## 📄 License
 
