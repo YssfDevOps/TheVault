@@ -22,7 +22,7 @@ jobs:
       # Unit tests only: the KeePassXC interop tests need KeePassXC installed,
       # and the clipboard tests need an interactive desktop session.
       - name: Test
-        run: cargo test --lib -- --skip clipboard::
+        run: 'cargo test --lib -- --skip clipboard::'
 
       - name: Build
         run: cargo build --release
