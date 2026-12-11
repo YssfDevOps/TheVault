@@ -50,3 +50,5 @@ codegen-units = 1
 strip = true
 # Sin "abort": los destructores que borran secretos deben ejecutarse.
 panic = "unwind"
+# Prioriza tamaño: la interfaz no necesita más velocidad y el ejecutable carga antes.
+opt-level = "s"
