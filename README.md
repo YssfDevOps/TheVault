@@ -14,6 +14,10 @@ A tiny native Windows app. No browser engine, no cloud, no accounts, no master p
 ![~7 MB RAM](https://img.shields.io/badge/RAM-~7%20MB-2E7472)
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-18221F)
 
+### [⬇️ Download TheVault.exe](https://github.com/YssfDevOps/TheVault/releases/latest/download/TheVault.exe)
+
+<sub>Windows 11 · 64-bit · single portable file · [all releases](https://github.com/YssfDevOps/TheVault/releases)</sub>
+
 <img src="docs/screenshots/login.png" width="780" alt="The Vault showing a saved login">
 
 </div>
@@ -61,9 +65,17 @@ The comparison was measured on the same machine against this project's previous 
 
 ## 🚀 Getting started
 
-1. Put `TheVault.exe` anywhere you like (for example in `C:\Programs\TheVault`) and pin it to Start or the taskbar.
-2. On first launch, click **Crear bóveda** and choose where to save your vault.
-3. That's it. From now on The Vault opens your vault automatically.
+1. **[Download `TheVault.exe`](https://github.com/YssfDevOps/TheVault/releases/latest/download/TheVault.exe)** from the latest release. There's nothing to install.
+2. Put it anywhere you like (for example in `C:\Programs\TheVault`) and pin it to Start or the taskbar.
+3. On first launch, click **Crear bóveda** and choose where to save your vault.
+4. That's it. From now on The Vault opens your vault automatically.
+
+> [!WARNING]
+> **Windows will warn you the first time you run it.** `TheVault.exe` isn't code-signed (a signing certificate costs money), so Windows treats it as coming from an unknown publisher.
+>
+> - **"Windows protected your PC" (SmartScreen):** click **More info → Run anyway**. Windows remembers it afterwards.
+> - **Blocked by Smart App Control:** if it's turned on, Windows may block the file outright with no way to run it. You can build it yourself (see *Building from source* below) or turn Smart App Control off in *Windows Security → App & browser control*. Check what turning it off means on your version of Windows before doing it.
+> - **Want to check the file?** Every release is built by GitHub Actions straight from this repository's code (see [the workflow](.github/workflows/release.yml)). Next to the `.exe` there's a `TheVault.exe.sha256` file. Compare it with `Get-FileHash .\TheVault.exe` in PowerShell.
 
 <img src="docs/screenshots/welcome.png" width="520" alt="The Vault welcome screen">
 
@@ -95,6 +107,20 @@ To restore, click **Abrir una bóveda**, pick the `.kdbx`, then its `.keyx`.
 In KeePassXC, leave the password empty and choose the `.keyx` as the key file.
 
 Your settings and the protected key live in `%LOCALAPPDATA%\TheVault`.
+
+## 📦 Publishing a new version
+
+Bump `version` in `Cargo.toml`, commit, then push a tag:
+
+```powershell
+git tag v1.1.0
+```
+
+```powershell
+git push origin v1.1.0
+```
+
+GitHub Actions builds `TheVault.exe` on Windows, runs the tests and publishes it as a new release with its SHA-256 checksum.
 
 ## 🛠️ Building from source
 
