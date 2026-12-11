@@ -1,0 +1,406 @@
+import { ScrollView, TextEdit } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { State } from "state.slint";
+import { Btn, IconBtn, Field, Plate, Chip, Card, Divider, Notice } from "widgets.slint";
+
+// Línea de la tarjeta de credenciales: etiqueta, valor y acciones.
+component DetailLine inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> mono;
+    in property <bool> muted;
+    padding-left: 18px;
+    padding-right: 12px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    spacing: 8px;
+    Text {
+        text: root.label;
+        width: 100px;
+        color: Theme.moss;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.value;
+        horizontal-stretch: 1;
+        color: root.muted ? Theme.moss : Theme.ink;
+        font-size: 14.5px;
+        font-family: root.mono ? Theme.mono : Theme.font;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    @children
+}
+
+component Header inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> command;
+    spacing: 16px;
+    VerticalLayout {
+        alignment: center;
+        Plate { initial: State.d-initial; tint: State.d-tint; command: root.command; size: 52px; }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        horizontal-stretch: 1;
+        Text { text: root.title; font-size: 24px; font-weight: 700; color: Theme.ink; overflow: elide; }
+        @children
+    }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: 6px;
+            Btn { text: "Editar"; icon: @image-url("icons/edit.svg"); clicked => { State.edit(); } }
+            IconBtn { kind: "danger"; label: "Borrar"; icon: @image-url("icons/trash.svg"); clicked => { State.ask-delete(); } }
+        }
+    }
+}
+
+component Section inherits VerticalLayout {
+    in property <string> label;
+    in property <string> text;
+    spacing: 6px;
+    Text { text: root.label; color: Theme.moss; font-size: 12.5px; font-weight: 600; }
+    Text { text: root.text; wrap: word-wrap; color: Theme.ink; font-size: 14.5px; }
+}
+
+// Contenido desplazable de la zona principal, con un ancho de lectura cómodo.
+component Page inherits ScrollView {
+    content-width: self.visible-width;
+    content-height: max(self.visible-height, body.preferred-height + 40px);
+    body := VerticalLayout {
+        width: min(parent.width, 760px);
+        x: 0;
+        padding: 32px;
+        padding-top: 28px;
+        padding-bottom: 96px;
+        spacing: 18px;
+        alignment: start;
+        @children
+    }
+}
+
+export component LoginDetail inherits Page {
+    Header {
+        title: State.d-title;
+        if State.d-url != "": Text { text: State.d-url; color: Theme.moss; font-size: 13.5px; overflow: elide; }
+    }
+    Card {
+        VerticalLayout {
+            DetailLine {
+                label: "Usuario";
+                value: State.d-username != "" ? State.d-username : "Sin usuario";
+                muted: State.d-username == "";
+                Btn { text: "Copiar usuario"; enabled: State.d-username != ""; icon: @image-url("icons/copy.svg"); clicked => { State.copy-username(); } }
+            }
+            Divider { }
+            DetailLine {
+                label: "Contraseña";
+                value: State.d-revealed ? State.d-password : "••••••••••••";
+                mono: State.d-revealed;
+                IconBtn {
+                    kind: "ghost";
+                    label: State.d-revealed ? "Ocultar contraseña" : "Mostrar contraseña";
+                    icon: State.d-revealed ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
+                    clicked => { State.reveal(!State.d-revealed); }
+                }
+                Btn { kind: "primary"; text: "Copiar contraseña"; icon: @image-url("icons/copy.svg"); clicked => { State.copy-password(); } }
+            }
+        }
+    }
+    if State.d-notes != "": Section { label: "Notas"; text: State.d-notes; }
+}
+
+export component CommandDetail inherits Page {
+    Header {
+        title: State.d-title;
+        command: true;
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Chip { text: State.d-interpreter; strong: true; }
+            for tag in State.d-tags: Chip { text: tag; }
+        }
+    }
+    Rectangle {
+        border-radius: Theme.r-lg;
+        background: Theme.door;
+        VerticalLayout {
+            padding: 16px;
+            padding-left: 18px;
+            spacing: 10px;
+            HorizontalLayout {
+                Text {
+                    text: State.d-interpreter == "PowerShell" ? "PS>" : State.d-interpreter == "CMD" ? "C:\\>" : "$";
+                    color: Theme.door-muted;
+                    font-family: Theme.mono;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Btn { kind: "primary"; text: "Copiar comando"; icon: @image-url("icons/copy.svg"); clicked => { State.copy-command(); } }
+            }
+            Text {
+                text: State.d-command;
+                wrap: word-wrap;
+                color: #E8F0EB;
+                font-family: Theme.mono;
+                font-size: 14px;
+            }
+        }
+    }
+    if State.d-description != "": Section { label: "Descripción"; text: State.d-description; }
+}
+
+export component EmptyMain inherits Rectangle {
+    property <bool> empty-vault: State.count-logins + State.count-commands == 0;
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                spacing: 8px;
+                width: 340px;
+                HorizontalLayout {
+                    alignment: center;
+                    Image { source: @image-url("../assets/icon.svg"); width: 72px; height: 72px; opacity: 0.9; }
+                }
+                Rectangle { height: 8px; }
+                Text {
+                    text: root.empty-vault ? "Tu bóveda está lista" : "Elige una entrada";
+                    font-size: 19px;
+                    font-weight: 700;
+                    color: Theme.ink;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.empty-vault
+                        ? "Guarda tu primer login o un comando que uses a menudo."
+                        : "O crea una nueva con Ctrl+N (login) o Ctrl+Mayús+N (comando).";
+                    wrap: word-wrap;
+                    color: Theme.moss;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                }
+                if root.empty-vault: HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    padding-top: 10px;
+                    Btn { kind: "primary"; text: "Nuevo login"; icon: @image-url("icons/plus.svg"); clicked => { State.new-login(); } }
+                    Btn { text: "Nuevo comando"; icon: @image-url("icons/plus.svg"); clicked => { State.new-command(); } }
+                }
+            }
+        }
+    }
+}
+
+// Pie común de los formularios: error, conflicto y botones.
+component FormFooter inherits VerticalLayout {
+    callback save();
+    spacing: 12px;
+    if State.form-error != "" && !State.form-conflict: Notice { text: State.form-error; }
+    if State.form-conflict: Rectangle {
+        border-radius: Theme.r-sm;
+        background: #F6E4DF;
+        HorizontalLayout {
+            padding: 10px;
+            padding-left: 12px;
+            spacing: 10px;
+            Text {
+                text: "La bóveda ha cambiado fuera de la app. Recárgala y guarda de nuevo: lo que has escrito se mantiene.";
+                wrap: word-wrap;
+                color: Theme.danger;
+                font-size: 13.5px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Btn { text: "Recargar la bóveda"; icon: @image-url("icons/refresh.svg"); clicked => { State.reload(); } }
+        }
+    }
+    if State.form-info != "": Notice { text: State.form-info; error: false; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Btn { kind: "primary"; text: "Guardar"; enabled: !State.busy; icon: @image-url("icons/check.svg"); clicked => { root.save(); } }
+        Btn { kind: "ghost"; text: "Cancelar"; clicked => { State.cancel-form(); } }
+    }
+}
+
+component FormTitle inherits Text {
+    font-size: 22px;
+    font-weight: 700;
+    color: Theme.ink;
+}
+
+component MultiField inherits VerticalLayout {
+    in property <string> label;
+    in-out property <string> text;
+    in property <length> box-height: 96px;
+    spacing: 6px;
+    Text { text: root.label; color: Theme.moss; font-size: 12.5px; font-weight: 600; }
+    TextEdit {
+        height: root.box-height;
+        text <=> root.text;
+        font-size: 14px;
+        wrap: word-wrap;
+        accessible-label: root.label;
+    }
+}
+
+export component LoginForm inherits Page {
+    in-out property <string> site: State.form-login.site;
+    in-out property <string> url: State.form-login.url;
+    in-out property <string> username: State.form-login.username;
+    in-out property <string> password: State.form-login.password;
+    in-out property <string> notes: State.form-login.notes;
+    property <bool> show-password;
+    // El generador avisa con un contador cuando el usuario elige «Usar esta».
+    property <int> applied: State.gen-applied;
+    changed applied => { root.password = State.gen-password; root.show-password = true; }
+
+    function save() {
+        State.save-login({ site: root.site, url: root.url, username: root.username, password: root.password, notes: root.notes });
+    }
+    init => { site-field.focus-input(); }
+
+    FormTitle { text: State.editing ? "Editar login" : "Nuevo login"; }
+    site-field := Field { label: "Sitio"; placeholder: "github.com"; text <=> root.site; accepted => { root.save(); } }
+    Field { label: "URL (opcional)"; placeholder: "https://github.com/login"; text <=> root.url; accepted => { root.save(); } }
+    Field { label: "Usuario"; placeholder: "Correo o nombre de usuario"; text <=> root.username; accepted => { root.save(); } }
+    Field {
+        label: "Contraseña";
+        text <=> root.password;
+        password: true;
+        revealed: root.show-password;
+        mono: true;
+        accepted => { root.save(); }
+        IconBtn {
+            height: 32px;
+            kind: "ghost";
+            label: root.show-password ? "Ocultar contraseña" : "Mostrar contraseña";
+            icon: root.show-password ? @image-url("icons/eye-off.svg") : @image-url("icons/eye.svg");
+            clicked => { root.show-password = !root.show-password; }
+        }
+        IconBtn {
+            height: 32px;
+            kind: "ghost";
+            label: "Generar una contraseña";
+            icon: @image-url("icons/dice.svg");
+            clicked => { State.open-generator(true); }
+        }
+    }
+    MultiField { label: "Notas (opcional)"; text <=> root.notes; box-height: 84px; }
+    FormFooter { save => { root.save(); } }
+}
+
+component Segmented inherits HorizontalLayout {
+    in-out property <string> value;
+    in property <[string]> options;
+    spacing: 4px;
+    alignment: start;
+    for option in root.options: Rectangle {
+        height: 32px;
+        border-radius: 16px;
+        background: root.value == option ? Theme.door : touch.has-hover ? #E4EAE5 : #EDF1EC;
+        accessible-role: radio-button;
+        accessible-label: option;
+        accessible-checked: root.value == option;
+        accessible-action-default => { root.value = option; }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { root.value = option; } }
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            Text {
+                text: option;
+                color: root.value == option ? Theme.brass-soft : Theme.ink;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+export component CommandForm inherits Page {
+    in-out property <string> cmd-title: State.form-command.title;
+    in-out property <string> command: State.form-command.command;
+    in-out property <string> interpreter: State.form-command.interpreter;
+    in-out property <string> tags: State.form-command.tags;
+    in-out property <string> description: State.form-command.description;
+
+    function save() {
+        State.save-command({ title: root.cmd-title, command: root.command, interpreter: root.interpreter, tags: root.tags, description: root.description });
+    }
+    init => { title-field.focus-input(); }
+
+    FormTitle { text: State.editing ? "Editar comando" : "Nuevo comando"; }
+    title-field := Field { label: "Título"; placeholder: "Limpiar la caché DNS"; text <=> root.cmd-title; accepted => { root.save(); } }
+    VerticalLayout {
+        spacing: 6px;
+        Text { text: "Intérprete"; color: Theme.moss; font-size: 12.5px; font-weight: 600; }
+        Segmented { value <=> root.interpreter; options: ["PowerShell", "CMD", "Bash"]; }
+    }
+    MultiField { label: "Comando"; text <=> root.command; box-height: 120px; }
+    Field { label: "Etiquetas (opcional, separadas por comas)"; placeholder: "red, windows"; text <=> root.tags; accepted => { root.save(); } }
+    MultiField { label: "Descripción (opcional)"; text <=> root.description; box-height: 72px; }
+    FormFooter { save => { root.save(); } }
+}
+
+// Aviso inferior. Con una contraseña copiada muestra la cuenta atrás del borrado.
+export component Toast inherits Rectangle {
+    visible: State.toast != "";
+    height: 44px;
+    width: row.preferred-width;
+    border-radius: 22px;
+    background: State.toast-error ? Theme.danger : Theme.door;
+    drop-shadow-blur: 14px;
+    drop-shadow-color: #000000.with-alpha(0.22);
+    drop-shadow-offset-y: 3px;
+    accessible-role: text;
+    accessible-label: State.toast;
+
+    // La cuenta atrás es solo visual; el borrado real lo programa Rust.
+    Timer {
+        interval: 1s;
+        running: State.toast-seconds > 0;
+        triggered => { State.toast-seconds -= 1; }
+    }
+
+    row := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 18px;
+        spacing: 10px;
+        if State.toast-seconds > 0: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 11px;
+                border-width: 2px;
+                border-color: Theme.brass;
+                Text {
+                    width: parent.width; height: parent.height;
+                    text: State.toast-seconds;
+                    color: Theme.brass-soft;
+                    font-size: 10.5px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        if State.toast-seconds <= 0 && !State.toast-error: VerticalLayout {
+            alignment: center;
+            Image { source: @image-url("icons/check.svg"); colorize: Theme.brass-soft; width: 16px; height: 16px; }
+        }
+        Text {
+            text: State.toast-seconds > 0 ? State.toast + ". Se borrará en " + State.toast-seconds + " s" : State.toast;
+            color: #FFFFFF;
+            font-size: 13.5px;
+            vertical-alignment: center;
+        }
+    }
+}

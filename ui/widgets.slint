@@ -1,0 +1,279 @@
+import { Theme } from "theme.slint";
+
+// Botón de la marca. kind: primary (latón), secondary (blanco), ghost, danger, danger-fill,
+// door y door-ghost (sobre la barra verde).
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <string> kind: "secondary";
+    in property <bool> enabled: true;
+    callback clicked;
+
+    property <bool> hover: touch.has-hover && root.enabled;
+    property <color> fg: !root.enabled ? Theme.moss
+        : root.kind == "primary" ? Theme.brass-ink
+        : root.kind == "door" ? Theme.door-text
+        : root.kind == "door-ghost" ? (root.hover ? Theme.brass-soft : Theme.door-muted)
+        : root.kind == "danger" ? Theme.danger
+        : root.kind == "danger-fill" ? #FFFFFF
+        : Theme.ink;
+
+    height: 34px;
+    horizontal-stretch: 0;
+    border-radius: Theme.r-sm;
+    background: root.kind == "primary" ? (!root.enabled ? Theme.brass.with-alpha(0.45) : root.hover ? Theme.brass-hover : Theme.brass)
+        : root.kind == "danger-fill" ? (root.hover ? #B4472F : Theme.danger)
+        : root.kind == "secondary" ? (root.hover ? #EEF2EE : Theme.card)
+        : root.kind == "door" ? (root.hover ? Theme.door-3 : Theme.door-2)
+        : root.kind == "door-ghost" ? (root.hover ? Theme.door-2 : transparent)
+        : (root.hover ? Theme.ink.with-alpha(0.06) : transparent);
+    border-width: root.kind == "secondary" ? 1px : 0px;
+    border-color: Theme.line;
+    opacity: root.enabled ? 1 : 0.75;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { focus.focus(); root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: root.text == "" ? 0px : 13px;
+        padding-right: root.text == "" ? 0px : 13px;
+        spacing: 7px;
+        alignment: center;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Image { source: root.icon; colorize: root.fg; width: 16px; height: 16px; }
+        }
+        if root.text != "": Text {
+            text: root.text;
+            color: root.fg;
+            vertical-alignment: center;
+            font-size: 13.5px;
+            font-weight: root.kind == "primary" || root.kind == "danger-fill" ? 650 : 500;
+        }
+    }
+
+    // Anillo de foco, solo visible al moverse con el teclado.
+    Rectangle {
+        x: -3px; y: -3px;
+        width: parent.width + 6px; height: parent.height + 6px;
+        border-radius: root.border-radius + 3px;
+        border-width: focus.has-focus && !touch.pressed ? 2px : 0px;
+        border-color: Theme.brass;
+    }
+}
+
+// Botón cuadrado con solo un icono. El texto se lee con lector de pantalla.
+export component IconBtn inherits Btn {
+    in property <string> label;
+    text: "";
+    width: self.height;
+    accessible-label: root.label;
+}
+
+// Campo de una línea.
+export component Field inherits VerticalLayout {
+    in property <string> label;
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> password;
+    in property <bool> revealed;
+    in property <bool> mono;
+    callback edited(string);
+    callback accepted();
+    public function focus-input() { input.focus(); }
+
+    spacing: 6px;
+    forward-focus: input;
+
+    if root.label != "": Text {
+        text: root.label;
+        color: Theme.moss;
+        font-size: 12.5px;
+        font-weight: 600;
+    }
+    Rectangle {
+        height: 38px;
+        border-radius: Theme.r-sm;
+        background: Theme.field;
+        border-width: input.has-focus ? 2px : 1px;
+        border-color: input.has-focus ? Theme.brass : Theme.line;
+
+        HorizontalLayout {
+            padding-left: 11px;
+            padding-right: 3px;
+            padding-top: 2px;
+            padding-bottom: 2px;
+            spacing: 2px;
+            Rectangle {
+                horizontal-stretch: 1;
+                if input.text == "": Text {
+                    x: 0; width: parent.width; height: parent.height;
+                    text: root.placeholder;
+                    color: Theme.moss.with-alpha(0.7);
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                input := TextInput {
+                    width: parent.width; height: parent.height;
+                    text <=> root.text;
+                    single-line: true;
+                    vertical-alignment: center;
+                    font-size: 14px;
+                    font-family: root.mono ? Theme.mono : Theme.font;
+                    color: Theme.ink;
+                    selection-background-color: Theme.brass.with-alpha(0.35);
+                    selection-foreground-color: Theme.ink;
+                    input-type: root.password && !root.revealed ? InputType.password : InputType.text;
+                    accessible-label: root.label;
+                    edited => { root.edited(self.text); }
+                    accepted => { root.accepted(); }
+                }
+            }
+            @children
+        }
+    }
+}
+
+// Placa con la inicial de la entrada; los comandos llevan el símbolo de terminal.
+export component Plate inherits Rectangle {
+    in property <string> initial;
+    in property <int> tint;
+    in property <bool> command;
+    in property <length> size: 36px;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size * 0.3;
+    background: root.command ? Theme.door-3 : Theme.plates[root.tint];
+    if !root.command: Text {
+        width: parent.width; height: parent.height;
+        text: root.initial;
+        color: #FFFFFF;
+        font-size: root.size * 0.45;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.command: Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.size * 0.56; height: self.width;
+        source: @image-url("icons/terminal.svg");
+        colorize: Theme.brass-soft;
+    }
+}
+
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> strong;
+    height: 22px;
+    border-radius: 11px;
+    background: root.strong ? Theme.door : #E4EAE5;
+    HorizontalLayout {
+        padding-left: 9px; padding-right: 9px;
+        Text {
+            text: root.text;
+            color: root.strong ? Theme.brass-soft : Theme.moss;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Card inherits Rectangle {
+    background: Theme.card;
+    border-radius: Theme.r-lg;
+    border-width: 1px;
+    border-color: Theme.line;
+    clip: true;
+    @children
+}
+
+export component Divider inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+// Fondo oscurecido con un diálogo centrado. Escape o un clic fuera lo cierran.
+export component Overlay inherits Rectangle {
+    in property <length> dialog-width: 460px;
+    in property <string> title;
+    callback close();
+    background: #0A1A16.with-alpha(0.45);
+
+    TouchArea { clicked => { root.close(); } }
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.close(); return accept; }
+            return reject;
+        }
+        Rectangle {
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            width: root.dialog-width;
+            height: content.preferred-height;
+            background: Theme.card;
+            border-radius: Theme.r-lg;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #000000.with-alpha(0.25);
+            drop-shadow-offset-y: 6px;
+            accessible-role: groupbox;
+            accessible-label: root.title;
+            TouchArea { } // los clics dentro no cierran
+            content := VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+                HorizontalLayout {
+                    Text {
+                        text: root.title;
+                        font-size: 19px;
+                        font-weight: 700;
+                        color: Theme.ink;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    IconBtn { label: "Cerrar"; kind: "ghost"; icon: @image-url("icons/close.svg"); clicked => { root.close(); } }
+                }
+                @children
+            }
+        }
+    }
+}
+
+// Mensaje de error o de aviso dentro de un formulario o diálogo.
+export component Notice inherits Rectangle {
+    in property <string> text;
+    in property <bool> error: true;
+    border-radius: Theme.r-sm;
+    background: root.error ? #F6E4DF : #E2EFE7;
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        Text {
+            text: root.text;
+            wrap: word-wrap;
+            color: root.error ? Theme.danger : Theme.ok;
+            font-size: 13.5px;
+        }
+    }
+}

@@ -9,13 +9,13 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize)]
 #[serde(tag = "code", content = "message")]
 pub enum VaultError {
-    #[error("Contraseña o archivo clave incorrectos")]
+    #[error("Ese archivo clave no abre esta bóveda")]
     BadCredentials,
     #[error("El archivo está dañado o no es una bóveda")]
     Corrupt,
     #[error("Solo se admiten bóvedas KDBX 4")]
     Unsupported,
-    #[error("La bóveda ha cambiado en el disco")]
+    #[error("La bóveda ha cambiado fuera de la app")]
     Conflict,
     #[error("La bóveda no está abierta")]
     Locked,

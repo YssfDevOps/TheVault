@@ -1,0 +1,233 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { State, Row } from "state.slint";
+import { Btn, IconBtn, Plate } from "widgets.slint";
+
+component SearchBox inherits Rectangle {
+    public function focus-input() { input.focus(); }
+    height: 40px;
+    border-radius: Theme.r-md;
+    background: Theme.door-2;
+    border-width: input.has-focus ? 1.5px : 0px;
+    border-color: Theme.brass;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 6px;
+        spacing: 9px;
+        VerticalLayout {
+            alignment: center;
+            Image { source: @image-url("icons/search.svg"); colorize: Theme.door-muted; width: 16px; height: 16px; }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            if input.text == "": Text {
+                x: 0; width: parent.width; height: parent.height;
+                text: "Buscar";
+                color: Theme.door-muted;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+            input := TextInput {
+                width: parent.width; height: parent.height;
+                text <=> State.query;
+                single-line: true;
+                vertical-alignment: center;
+                font-size: 14px;
+                color: Theme.door-text;
+                selection-background-color: Theme.brass.with-alpha(0.4);
+                selection-foreground-color: #FFFFFF;
+                accessible-label: "Buscar";
+                edited => { State.search(self.text); }
+                key-pressed(e) => {
+                    if (e.text == Key.Escape && self.text != "") {
+                        self.text = "";
+                        State.search("");
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+        }
+        if input.text == "": VerticalLayout {
+            alignment: center;
+            Text { text: "Ctrl+F"; color: Theme.door-muted.with-alpha(0.7); font-size: 11.5px; }
+        }
+        Rectangle { width: 4px; }
+    }
+}
+
+component Tab inherits Rectangle {
+    in property <string> text;
+    in property <int> count;
+    in property <bool> active;
+    callback clicked;
+    height: 28px;
+    border-radius: 14px;
+    background: root.active ? Theme.brass : touch.has-hover ? Theme.door-2 : transparent;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.active;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 6px;
+        Text {
+            text: root.text;
+            color: root.active ? Theme.brass-ink : Theme.door-text;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.count;
+            color: root.active ? Theme.brass-ink.with-alpha(0.65) : Theme.door-muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component EntryRow inherits Rectangle {
+    in property <Row> entry;
+    property <bool> selected: State.selected == root.entry.id;
+    height: 58px;
+    border-radius: Theme.r-md;
+    background: root.selected ? Theme.door-3 : touch.has-hover ? Theme.door-2 : transparent;
+    accessible-role: list-item;
+    accessible-label: root.entry.title;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { State.select(root.entry.id); }
+
+    touch := TouchArea {
+        clicked => { State.select(root.entry.id); }
+        double-clicked => { State.quick-copy(root.entry); }
+    }
+    Rectangle {
+        x: 0;
+        y: 14px;
+        width: 3px;
+        height: parent.height - 28px;
+        border-radius: 2px;
+        background: root.selected ? Theme.brass : transparent;
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 11px;
+        VerticalLayout {
+            alignment: center;
+            Plate { initial: root.entry.initial; tint: root.entry.tint; command: !root.entry.login; size: 34px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.entry.title;
+                color: Theme.door-text;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if root.entry.subtitle != "" || root.entry.badge != "": Text {
+                text: root.entry.badge != "" && root.entry.subtitle != "" ? root.entry.badge + "  ·  " + root.entry.subtitle
+                    : root.entry.badge != "" ? root.entry.badge : root.entry.subtitle;
+                color: Theme.door-muted;
+                font-size: 12.5px;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconBtn {
+                height: 32px;
+                kind: "door-ghost";
+                label: root.entry.login ? "Copiar contraseña de " + root.entry.title : "Copiar comando " + root.entry.title;
+                icon: @image-url("icons/copy.svg");
+                clicked => { State.quick-copy(root.entry); }
+            }
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    public function focus-search() { search.focus-input(); }
+    background: Theme.door;
+
+    VerticalLayout {
+        padding: 14px;
+        padding-top: 16px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            height: 34px;
+            VerticalLayout {
+                alignment: center;
+                Image { source: @image-url("../assets/icon.svg"); width: 28px; height: 28px; }
+            }
+            Text {
+                text: "The Vault";
+                color: Theme.door-text;
+                font-size: 17px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            IconBtn { kind: "door"; label: "Generador de contraseñas"; icon: @image-url("icons/dice.svg"); clicked => { State.open-generator(false); } }
+            IconBtn { kind: "door"; label: "Ajustes"; icon: @image-url("icons/settings.svg"); clicked => { State.open-settings(); } }
+        }
+
+        search := SearchBox { }
+
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            Tab { text: "Todo"; count: State.count-logins + State.count-commands; active: State.filter == 0; clicked => { State.set-filter(0); } }
+            Tab { text: "Logins"; count: State.count-logins; active: State.filter == 1; clicked => { State.set-filter(1); } }
+            Tab { text: "Comandos"; count: State.count-commands; active: State.filter == 2; clicked => { State.set-filter(2); } }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            if State.rows.length > 0: ListView {
+                width: parent.width;
+                height: parent.height;
+                for row in State.rows: EntryRow { entry: row; }
+            }
+            if State.rows.length == 0: VerticalLayout {
+                width: parent.width;
+                padding-top: 28px;
+                padding-left: 6px;
+                padding-right: 6px;
+                spacing: 6px;
+                alignment: start;
+                Text {
+                    text: State.query != "" ? "Nada coincide con «" + State.query + "»"
+                        : State.count-logins + State.count-commands == 0 ? "Tu bóveda está vacía"
+                        : State.filter == 1 ? "Todavía no hay logins" : "Todavía no hay comandos";
+                    color: Theme.door-text;
+                    font-size: 14px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: State.query != "" ? "Prueba con otra palabra. La búsqueda no mira las contraseñas."
+                        : "Añade uno con los botones de abajo.";
+                    color: Theme.door-muted;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Btn { kind: "door"; horizontal-stretch: 1; text: "Nuevo login"; icon: @image-url("icons/plus.svg"); clicked => { State.new-login(); } }
+            Btn { kind: "door"; horizontal-stretch: 1; text: "Nuevo comando"; icon: @image-url("icons/plus.svg"); clicked => { State.new-command(); } }
+        }
+    }
+}

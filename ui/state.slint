@@ -1,0 +1,132 @@
+// Todo el estado que comparte la interfaz con Rust.
+
+export struct Row {
+    id: string,
+    login: bool,
+    title: string,
+    subtitle: string,
+    badge: string,
+    initial: string,
+    tint: int,
+}
+
+export struct LoginData {
+    site: string,
+    url: string,
+    username: string,
+    password: string,
+    notes: string,
+}
+
+export struct CommandData {
+    title: string,
+    command: string,
+    interpreter: string,
+    tags: string,
+    description: string,
+}
+
+export struct GenOptions {
+    length: int,
+    upper: bool,
+    lower: bool,
+    digits: bool,
+    symbols: bool,
+    similar: bool,
+}
+
+export global State {
+    // Pantalla: "welcome" o "vault".
+    in-out property <string> screen: "welcome";
+
+    // Bienvenida
+    in-out property <bool> missing-key;
+    in-out property <string> vault-name;
+    in-out property <string> welcome-error;
+    callback create-vault();
+    callback open-vault();
+    callback choose-key();
+
+    // Lista
+    in-out property <[Row]> rows;
+    in-out property <string> query;
+    in-out property <int> filter; // 0 todo, 1 logins, 2 comandos
+    in-out property <int> count-logins;
+    in-out property <int> count-commands;
+    in-out property <string> selected;
+    callback search(string);
+    callback set-filter(int);
+    callback select(string);
+    callback quick-copy(Row);
+
+    // Detalle
+    in-out property <bool> has-detail;
+    in-out property <bool> detail-login;
+    in-out property <string> d-title;
+    in-out property <string> d-initial;
+    in-out property <int> d-tint;
+    in-out property <string> d-username;
+    in-out property <string> d-password;
+    in-out property <bool> d-revealed;
+    in-out property <string> d-url;
+    in-out property <string> d-notes;
+    in-out property <string> d-command;
+    in-out property <string> d-interpreter;
+    in-out property <[string]> d-tags;
+    in-out property <string> d-description;
+    callback reveal(bool);
+    callback copy-password();
+    callback copy-username();
+    callback copy-command();
+
+    // Formularios: "view", "login" o "command"
+    in-out property <string> mode: "view";
+    in-out property <bool> editing; // false: nueva entrada
+    in-out property <LoginData> form-login;
+    in-out property <CommandData> form-command;
+    in-out property <string> form-error;
+    in-out property <bool> form-conflict;
+    in-out property <string> form-info;
+    in-out property <bool> busy;
+    callback new-login();
+    callback new-command();
+    callback edit();
+    callback save-login(LoginData);
+    callback save-command(CommandData);
+    callback cancel-form();
+    callback reload();
+
+    // Borrar
+    in-out property <bool> confirm-delete;
+    callback ask-delete();
+    callback do-delete();
+
+    // Aviso inferior
+    in-out property <string> toast;
+    in-out property <bool> toast-error;
+    in-out property <int> toast-seconds;     // cuenta atrás del portapapeles (0: sin cuenta)
+    in-out property <int> toast-total;
+
+    // Generador
+    in-out property <bool> show-generator;
+    in-out property <bool> gen-for-form;
+    in-out property <GenOptions> gen-options: { length: 20, upper: true, lower: true, digits: true, symbols: true, similar: false };
+    in-out property <string> gen-password;
+    in-out property <string> gen-strength;
+    in-out property <int> gen-level;
+    in-out property <int> gen-applied; // sube cada vez que se usa una contraseña generada en el formulario
+    callback open-generator(bool);
+    callback regenerate(GenOptions);
+    callback copy-generated();
+    callback use-generated();
+
+    // Ajustes
+    in-out property <bool> show-settings;
+    in-out property <int> set-seconds;
+    in-out property <string> set-vault-path;
+    in-out property <string> set-info;
+    in-out property <string> set-error;
+    callback open-settings();
+    callback save-settings(int);
+    callback export-copy();
+}

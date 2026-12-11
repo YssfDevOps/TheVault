@@ -8,3 +8,4 @@ pub mod settings;
 pub mod session;
 pub mod core;
 pub mod keyfile;
+pub mod view;

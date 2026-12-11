@@ -1,0 +1,313 @@
+import { Theme } from "theme.slint";
+import { State, GenOptions } from "state.slint";
+import { Btn, IconBtn, Overlay, Notice } from "widgets.slint";
+
+component CheckRow inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled();
+    height: 30px;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.toggled(); } }
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == " ") { root.toggled(); return accept; }
+            return reject;
+        }
+    }
+    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { focus.focus(); root.toggled(); } }
+    HorizontalLayout {
+        spacing: 10px;
+        opacity: root.enabled ? 1 : 0.55;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 5px;
+                background: root.checked ? Theme.door : Theme.card;
+                border-width: root.checked ? 0px : 1.5px;
+                border-color: focus.has-focus ? Theme.brass : #B9C6BD;
+                if root.checked: Image {
+                    x: 2px; y: 2px; width: 14px; height: 14px;
+                    source: @image-url("icons/check.svg");
+                    colorize: Theme.brass-soft;
+                }
+            }
+        }
+        Text { text: root.text; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
+    }
+}
+
+component LengthSlider inherits Rectangle {
+    in-out property <int> value;
+    in property <int> minimum: 8;
+    in property <int> maximum: 64;
+    callback changed(int);
+    property <float> ratio: (root.value - root.minimum) / (root.maximum - root.minimum);
+    height: 26px;
+    accessible-role: slider;
+    accessible-label: "Longitud";
+    accessible-value: root.value;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+
+    function set(v: int) {
+        if (v != root.value && v >= root.minimum && v <= root.maximum) {
+            root.value = v;
+            root.changed(v);
+        }
+    }
+    function from-x(x: length) {
+        root.set(Math.round(root.minimum + (root.maximum - root.minimum) * Math.clamp(x / root.width, 0, 1)));
+    }
+
+    Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: Theme.line; }
+    Rectangle { x: 0; y: (parent.height - 4px) / 2; width: parent.width * root.ratio; height: 4px; border-radius: 2px; background: Theme.brass; }
+    Rectangle {
+        x: (parent.width - self.width) * root.ratio;
+        y: (parent.height - self.height) / 2;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: Theme.card;
+        border-width: 2px;
+        border-color: focus.has-focus ? Theme.door : Theme.brass;
+        drop-shadow-blur: 3px;
+        drop-shadow-color: #000000.with-alpha(0.18);
+    }
+    focus := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.LeftArrow || e.text == Key.DownArrow) { root.set(root.value - 1); return accept; }
+            if (e.text == Key.RightArrow || e.text == Key.UpArrow) { root.set(root.value + 1); return accept; }
+            return reject;
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { focus.focus(); root.from-x(self.mouse-x); }
+        }
+        moved => { if (self.pressed) { root.from-x(self.mouse-x); } }
+    }
+}
+
+export component GeneratorDialog inherits Overlay {
+    title: "Generador de contraseñas";
+    dialog-width: 480px;
+    close => { State.show-generator = false; }
+
+    property <GenOptions> o: State.gen-options;
+    property <int> active-classes: (o.upper ? 1 : 0) + (o.lower ? 1 : 0) + (o.digits ? 1 : 0) + (o.symbols ? 1 : 0);
+
+    Rectangle {
+        border-radius: Theme.r-md;
+        background: Theme.door;
+        min-height: 64px;
+        HorizontalLayout {
+            padding: 14px;
+            padding-left: 16px;
+            spacing: 8px;
+            Text {
+                text: State.gen-password;
+                color: Theme.brass-soft;
+                font-family: Theme.mono;
+                font-size: 17px;
+                wrap: char-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                IconBtn { kind: "door"; label: "Generar otra"; icon: @image-url("icons/refresh.svg"); clicked => { State.regenerate(State.gen-options); } }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+        for i in 4: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 6px;
+                border-radius: 3px;
+                background: i < State.gen-level
+                    ? (State.gen-level <= 1 ? Theme.danger : State.gen-level == 2 ? Theme.brass : Theme.ok)
+                    : Theme.line;
+            }
+        }
+        Text {
+            text: State.gen-strength;
+            width: 76px;
+            color: Theme.moss;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: right;
+        }
+    }
+
+    VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            Text { text: "Longitud"; color: Theme.ink; font-size: 14px; font-weight: 600; horizontal-stretch: 1; }
+            Text { text: o.length + " caracteres"; color: Theme.moss; font-size: 13.5px; }
+        }
+        LengthSlider {
+            value: o.length;
+            changed(v) => {
+                State.gen-options.length = v;
+                State.regenerate(State.gen-options);
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: 2px;
+        CheckRow {
+            text: "Mayúsculas (A–Z)";
+            checked: o.upper;
+            enabled: !(o.upper && active-classes == 1);
+            toggled => { State.gen-options.upper = !o.upper; State.regenerate(State.gen-options); }
+        }
+        CheckRow {
+            text: "Minúsculas (a–z)";
+            checked: o.lower;
+            enabled: !(o.lower && active-classes == 1);
+            toggled => { State.gen-options.lower = !o.lower; State.regenerate(State.gen-options); }
+        }
+        CheckRow {
+            text: "Números (0–9)";
+            checked: o.digits;
+            enabled: !(o.digits && active-classes == 1);
+            toggled => { State.gen-options.digits = !o.digits; State.regenerate(State.gen-options); }
+        }
+        CheckRow {
+            text: "Símbolos (! @ # $ …)";
+            checked: o.symbols;
+            enabled: !(o.symbols && active-classes == 1);
+            toggled => { State.gen-options.symbols = !o.symbols; State.regenerate(State.gen-options); }
+        }
+        CheckRow {
+            text: "Evitar caracteres parecidos (I l 1 O 0 o)";
+            checked: o.similar;
+            toggled => { State.gen-options.similar = !o.similar; State.regenerate(State.gen-options); }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        if State.gen-for-form: Btn { kind: "primary"; text: "Usar esta"; icon: @image-url("icons/check.svg"); clicked => { State.use-generated(); } }
+        Btn {
+            kind: State.gen-for-form ? "secondary" : "primary";
+            text: "Copiar";
+            icon: @image-url("icons/copy.svg");
+            clicked => { State.copy-generated(); }
+        }
+        Btn { kind: "ghost"; text: "Cerrar"; clicked => { State.show-generator = false; } }
+    }
+}
+
+component Stepper inherits HorizontalLayout {
+    in-out property <int> value;
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <int> step: 5;
+    in property <string> unit;
+    spacing: 6px;
+    alignment: start;
+    IconBtn {
+        label: "Menos";
+        text: "";
+        icon: @image-url("icons/minus.svg");
+        enabled: root.value > root.minimum;
+        clicked => { root.value = max(root.minimum, root.value - root.step); }
+    }
+    Rectangle {
+        width: 104px;
+        border-radius: Theme.r-sm;
+        background: Theme.field;
+        border-width: 1px;
+        border-color: Theme.line;
+        accessible-role: spinbox;
+        accessible-value: root.value;
+        Text {
+            width: parent.width; height: parent.height;
+            text: root.value + " " + root.unit;
+            font-size: 14px;
+            color: Theme.ink;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    IconBtn {
+        label: "Más";
+        icon: @image-url("icons/plus.svg");
+        enabled: root.value < root.maximum;
+        clicked => { root.value = min(root.maximum, root.value + root.step); }
+    }
+}
+
+export component SettingsDialog inherits Overlay {
+    title: "Ajustes";
+    close => { State.show-settings = false; }
+    property <int> seconds: State.set-seconds;
+
+    VerticalLayout {
+        spacing: 8px;
+        Text { text: "Borrar del portapapeles las contraseñas copiadas tras"; color: Theme.ink; font-size: 14px; font-weight: 600; wrap: word-wrap; }
+        Stepper { value <=> root.seconds; minimum: 5; maximum: 120; unit: "segundos"; }
+    }
+
+    Rectangle { height: 1px; background: Theme.line; }
+
+    VerticalLayout {
+        spacing: 8px;
+        Text { text: "Copia de seguridad"; color: Theme.ink; font-size: 14px; font-weight: 600; }
+        Text {
+            text: "Guarda la bóveda y su archivo clave (.keyx) donde quieras, por ejemplo en un USB. Te harán falta si cambias de PC o reinstalas Windows.";
+            wrap: word-wrap;
+            color: Theme.moss;
+            font-size: 13.5px;
+        }
+        HorizontalLayout {
+            alignment: start;
+            Btn { text: "Exportar una copia"; icon: @image-url("icons/download.svg"); clicked => { State.export-copy(); } }
+        }
+        if State.set-vault-path != "": Text {
+            text: "Bóveda: " + State.set-vault-path;
+            color: Theme.moss;
+            font-size: 12.5px;
+            overflow: elide;
+        }
+    }
+
+    if State.set-error != "": Notice { text: State.set-error; }
+    if State.set-info != "": Notice { text: State.set-info; error: false; }
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Btn { kind: "primary"; text: "Guardar"; clicked => { State.save-settings(root.seconds); } }
+        Btn { kind: "ghost"; text: "Cancelar"; clicked => { State.show-settings = false; } }
+    }
+}
+
+export component DeleteDialog inherits Overlay {
+    title: "¿Borrar «" + State.d-title + "»?";
+    dialog-width: 420px;
+    close => { State.confirm-delete = false; }
+    Text { text: "Se borrará de la bóveda y no se puede deshacer."; color: Theme.moss; font-size: 14px; wrap: word-wrap; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Btn { kind: "danger-fill"; text: "Borrar"; icon: @image-url("icons/trash.svg"); clicked => { State.do-delete(); } }
+        Btn { kind: "ghost"; text: "Cancelar"; clicked => { State.confirm-delete = false; } }
+    }
+}

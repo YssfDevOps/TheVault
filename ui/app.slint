@@ -1,1 +1,53 @@
-export component AppWindow inherits Window {}
+import { Theme } from "theme.slint";
+import { State, Row, LoginData, CommandData, GenOptions } from "state.slint";
+import { Welcome } from "welcome.slint";
+import { Sidebar } from "sidebar.slint";
+import { LoginDetail, CommandDetail, EmptyMain, LoginForm, CommandForm, Toast } from "content.slint";
+import { GeneratorDialog, SettingsDialog, DeleteDialog } from "dialogs.slint";
+
+export { State, Row, LoginData, CommandData, GenOptions }
+
+component VaultScreen inherits FocusScope {
+    // Atajos de teclado de toda la bóveda.
+    key-pressed(e) => {
+        if (e.modifiers.control && (e.text == "f" || e.text == "F")) { side.focus-search(); return accept; }
+        if (e.modifiers.control && e.modifiers.shift && (e.text == "n" || e.text == "N")) { State.new-command(); return accept; }
+        if (e.modifiers.control && (e.text == "n" || e.text == "N")) { State.new-login(); return accept; }
+        if (e.text == Key.Escape && State.mode != "view") { State.cancel-form(); return accept; }
+        return reject;
+    }
+    init => { side.focus-search(); }
+
+    HorizontalLayout {
+        side := Sidebar { width: 312px; }
+        Rectangle {
+            background: Theme.paper;
+            if State.mode == "login": LoginForm { width: parent.width; height: parent.height; }
+            if State.mode == "command": CommandForm { width: parent.width; height: parent.height; }
+            if State.mode == "view" && State.has-detail && State.detail-login: LoginDetail { width: parent.width; height: parent.height; }
+            if State.mode == "view" && State.has-detail && !State.detail-login: CommandDetail { width: parent.width; height: parent.height; }
+            if State.mode == "view" && !State.has-detail: EmptyMain { width: parent.width; height: parent.height; }
+            Toast {
+                x: (parent.width - self.width) / 2;
+                y: parent.height - self.height - 22px;
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "The Vault";
+    icon: @image-url("../assets/icon.svg");
+    preferred-width: 1040px;
+    preferred-height: 680px;
+    min-width: 780px;
+    min-height: 540px;
+    default-font-family: Theme.font;
+    background: Theme.paper;
+
+    if State.screen == "welcome": Welcome { width: parent.width; height: parent.height; }
+    if State.screen == "vault": VaultScreen { width: parent.width; height: parent.height; }
+    if State.show-generator: GeneratorDialog { width: parent.width; height: parent.height; }
+    if State.show-settings: SettingsDialog { width: parent.width; height: parent.height; }
+    if State.confirm-delete: DeleteDialog { width: parent.width; height: parent.height; }
+}
