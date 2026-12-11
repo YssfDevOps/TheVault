@@ -37,12 +37,14 @@ fn database_key(creds: &Credentials) -> Result<DatabaseKey, VaultError> {
     Ok(key)
 }
 
+/// La bóveda se cifra con un archivo clave aleatorio de 256 bits: no hay contraseña que
+/// adivinar, así que una KDF costosa solo haría lento abrir y guardar. Argon2id ligero.
 fn kdbx4_config() -> DatabaseConfig {
     let mut config = DatabaseConfig::default();
     config.kdf_config = KdfConfig::Argon2id {
-        iterations: 10,
-        memory: 64 * 1024 * 1024,
-        parallelism: 4,
+        iterations: 2,
+        memory: 8 * 1024 * 1024,
+        parallelism: 1,
         version: argon2::Version::Version13,
     };
     config
@@ -367,7 +369,7 @@ mod tests {
         assert!(matches!(db.config.version, DatabaseVersion::KDB4(_)));
         match db.config.kdf_config {
             KdfConfig::Argon2id { iterations, memory, parallelism, .. } => {
-                assert_eq!((iterations, memory, parallelism), (10, 64 * 1024 * 1024, 4));
+                assert_eq!((iterations, memory, parallelism), (2, 8 * 1024 * 1024, 1));
             }
             other => panic!("KDF inesperada: {other:?}"),
         }
