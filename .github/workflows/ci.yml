@@ -1,0 +1,30 @@
+# Builds and tests every push to main and every pull request,
+# so each commit shows a green check (or a red one, early).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Unit tests only: the KeePassXC interop tests need KeePassXC installed,
+      # and the clipboard tests need an interactive desktop session.
+      - name: Test
+        run: 'cargo test --lib -- --skip clipboard::'
+
+      - name: Build
+        run: cargo build --release
