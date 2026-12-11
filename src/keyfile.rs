@@ -20,6 +20,7 @@ use crate::model::VaultError;
 
 
 /// Separa esta clave de cualquier otro dato que la misma cuenta proteja con DPAPI.
+// No cambiar: las claves ya guardadas dependen de este valor.
 const ENTROPY: &[u8] = b"local-vault/clave-boveda/v1";
 
 /// Genera un archivo clave nuevo de KeePass (XML 2.0).
@@ -63,7 +64,7 @@ pub fn protect(data: &[u8]) -> Result<Vec<u8>, VaultError> {
     let mut out = CRYPT_INTEGER_BLOB::default();
     let entropy = blob(ENTROPY);
     unsafe {
-        CryptProtectData(&blob(data), w!("local-vault"), Some(&entropy), None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)
+        CryptProtectData(&blob(data), w!("The Vault"), Some(&entropy), None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out)
             .map_err(|e| VaultError::Io(format!("Windows no pudo proteger la clave: {e}")))?;
         Ok(take(out))
     }

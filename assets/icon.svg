@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The Vault: puerta de cámara acorazada con volante de latón. -->
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#21483F"/>
+      <stop offset="1" stop-color="#112A25"/>
+    </linearGradient>
+    <linearGradient id="door" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2A5A4F"/>
+      <stop offset="1" stop-color="#173A33"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F0D68A"/>
+      <stop offset="0.55" stop-color="#C9A13B"/>
+      <stop offset="1" stop-color="#9C7A22"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Marco -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#steel)"/>
+
+  <!-- Bisagras -->
+  <rect x="44" y="150" width="44" height="64" rx="12" fill="url(#brass)"/>
+  <rect x="44" y="298" width="44" height="64" rx="12" fill="url(#brass)"/>
+
+  <!-- Puerta -->
+  <circle cx="264" cy="256" r="184" fill="#0D221E"/>
+  <circle cx="264" cy="256" r="172" fill="url(#door)" stroke="url(#brass)" stroke-width="14"/>
+
+  <!-- Pernos alrededor de la puerta -->
+  <g fill="#E9CD7C">
+    <circle cx="264" cy="112" r="11"/>
+    <circle cx="366" cy="154" r="11"/>
+    <circle cx="408" cy="256" r="11"/>
+    <circle cx="366" cy="358" r="11"/>
+    <circle cx="264" cy="400" r="11"/>
+    <circle cx="162" cy="358" r="11"/>
+    <circle cx="120" cy="256" r="11"/>
+    <circle cx="162" cy="154" r="11"/>
+  </g>
+
+  <!-- Volante -->
+  <g stroke="url(#brass)" stroke-linecap="round">
+    <circle cx="264" cy="256" r="66" fill="none" stroke-width="20"/>
+    <line x1="264" y1="256" x2="264" y2="162" stroke-width="18"/>
+    <line x1="264" y1="256" x2="345" y2="303" stroke-width="18"/>
+    <line x1="264" y1="256" x2="183" y2="303" stroke-width="18"/>
+  </g>
+  <g fill="url(#brass)">
+    <circle cx="264" cy="156" r="18"/>
+    <circle cx="350" cy="306" r="18"/>
+    <circle cx="178" cy="306" r="18"/>
+    <circle cx="264" cy="256" r="30"/>
+  </g>
+  <circle cx="264" cy="256" r="11" fill="#173A33"/>
+</svg>

@@ -1,4 +1,4 @@
-//! Ajustes no sensibles en `%LOCALAPPDATA%\local-vault\settings.json`.
+//! Ajustes no sensibles en `%LOCALAPPDATA%\TheVault\settings.json`.
 //! Nunca se guarda aquí la ruta del archivo clave ni nada de la bóveda.
 use std::path::{Path, PathBuf};
 
@@ -20,10 +20,12 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// Ruta estándar de los ajustes.
+    /// Ruta estándar de los ajustes. Trae los datos de la carpeta del nombre anterior.
     pub fn default_path() -> PathBuf {
         let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-        base.join("local-vault").join("settings.json")
+        let dir = base.join("TheVault");
+        migrate(&base.join("local-vault"), &dir);
+        dir.join("settings.json")
     }
 
     /// Nunca falla: un archivo ausente, dañado o fuera de rango da los valores por defecto.
@@ -56,9 +58,58 @@ impl Settings {
     }
 }
 
+/// Copia ajustes y claves de la carpeta antigua si la nueva aún no existe.
+/// Copiar (no mover): si algo falla a medias, la carpeta antigua sigue intacta.
+pub fn migrate(old: &Path, new: &Path) {
+    if new.exists() || !old.join("settings.json").is_file() {
+        return;
+    }
+    let tmp = new.with_extension("migrando");
+    let copied = (|| -> std::io::Result<()> {
+        std::fs::create_dir_all(&tmp)?;
+        for entry in std::fs::read_dir(old)? {
+            let path = entry?.path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            if name == "settings.json" || (name.starts_with("clave-") && name.ends_with(".dpapi")) {
+                std::fs::copy(&path, tmp.join(name))?;
+            }
+        }
+        std::fs::rename(&tmp, new)
+    })();
+    if copied.is_err() {
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migrate_copies_settings_and_keys_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (old, new) = (dir.path().join("local-vault"), dir.path().join("TheVault"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("settings.json"), "{}").unwrap();
+        std::fs::write(old.join("clave-ab.dpapi"), "k").unwrap();
+        std::fs::write(old.join("local-vault.exe"), "exe").unwrap();
+        migrate(&old, &new);
+        assert_eq!(std::fs::read_to_string(new.join("clave-ab.dpapi")).unwrap(), "k");
+        assert!(new.join("settings.json").is_file());
+        assert!(!new.join("local-vault.exe").exists());
+        assert!(old.join("clave-ab.dpapi").is_file());
+        // Una segunda vez no pisa nada.
+        std::fs::write(new.join("settings.json"), "nuevo").unwrap();
+        migrate(&old, &new);
+        assert_eq!(std::fs::read_to_string(new.join("settings.json")).unwrap(), "nuevo");
+    }
+
+    #[test]
+    fn migrate_without_old_data_does_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        migrate(&dir.path().join("no-existe"), &dir.path().join("TheVault"));
+        assert!(!dir.path().join("TheVault").exists());
+    }
 
     #[test]
     fn missing_file_gives_defaults() {

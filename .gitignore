@@ -1,9 +1,7 @@
-node_modules/
-dist/
-src-tauri/target/
-src-tauri/gen/
+target/
 .superpowers/
 *.kdbx
 *.kdbx.bak
 *.kdbx.tmp
+*.keyx
 .claude/launch.json

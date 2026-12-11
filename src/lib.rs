@@ -7,6 +7,4 @@ pub mod generator;
 pub mod settings;
 pub mod session;
 pub mod core;
-pub mod app;
-mod commands;
 pub mod keyfile;

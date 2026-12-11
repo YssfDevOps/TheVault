@@ -6,7 +6,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-use local_vault_lib::{model::Credentials, vault::Vault};
+use the_vault::{model::Credentials, vault::Vault};
 
 const PASSWORD: &str = "una clave maestra larga";
 
@@ -46,7 +46,7 @@ fn keepassxc_opens_our_file() {
 
 #[test]
 fn keepassxc_reads_our_entries() {
-    use local_vault_lib::model::{EntryInput, LoginInput};
+    use the_vault::model::{EntryInput, LoginInput};
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("v.kdbx");
     let creds = Credentials::new(PASSWORD.into(), None).unwrap();
@@ -76,7 +76,7 @@ fn keepassxc_opens_with_exported_key_file_only() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("v.kdbx");
     let key_path = dir.path().join("v.keyx");
-    let key = local_vault_lib::keyfile::generate().unwrap();
+    let key = the_vault::keyfile::generate().unwrap();
     std::fs::write(&key_path, key.expose_secret()).unwrap();
     let creds = Credentials::from_key(key);
     std::fs::write(&path, Vault::create(&creds).unwrap().to_bytes(&creds).unwrap()).unwrap();

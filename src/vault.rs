@@ -61,10 +61,10 @@ impl Vault {
         // Sin contraseña ni archivo clave no habría nada con qué cifrar.
         database_key(creds)?;
         let mut db = Database::with_config(kdbx4_config());
-        db.meta.database_name = Some("local-vault".into());
+        db.meta.database_name = Some("The Vault".into());
         db.meta.recyclebin_enabled = Some(false);
         let mut root = db.root_mut();
-        root.name = "local-vault".into();
+        root.name = "The Vault".into();
         root.add_group().name = LOGINS.into();
         root.add_group().name = COMMANDS.into();
         Ok(Vault { db })
