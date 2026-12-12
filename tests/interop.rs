@@ -93,3 +93,48 @@ fn keepassxc_opens_with_exported_key_file_only() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(String::from_utf8_lossy(&out.stdout).contains("Comandos/"));
 }
+
+#[test]
+fn keepassxc_reads_codes_and_api_keys() {
+    use the_vault::model::{ApiKeyInput, CodesInput, EntryInput};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v.kdbx");
+    let creds = Credentials::new(PASSWORD.into(), None).unwrap();
+    let mut vault = Vault::create(&creds).unwrap();
+    let codes = vault
+        .add(EntryInput::Codes(CodesInput {
+            title: "Google".into(),
+            account: "yo@gmail.com".into(),
+            codes: vec!["1111 2222".into(), "3333 4444".into()],
+            used: vec![],
+            notes: String::new(),
+        }))
+        .unwrap();
+    vault.set_code_used(codes, 0, true).unwrap();
+    vault
+        .add(EntryInput::ApiKey(ApiKeyInput {
+            title: "OpenAI".into(),
+            key_id: String::new(),
+            secret: "sk-proj-abc".into(),
+            url: "https://platform.openai.com".into(),
+            expires: chrono::NaiveDate::from_ymd_opt(2030, 1, 31),
+            notes: String::new(),
+        }))
+        .unwrap();
+    std::fs::write(&path, vault.to_bytes(&creds).unwrap()).unwrap();
+
+    let (ok, out) = cli(&["show", "-q", "-s", "-a", "Codes"], &path, &["Códigos de respaldo/Google"]);
+    assert!(ok);
+    assert_eq!(out.lines().collect::<Vec<_>>(), ["1111 2222", "3333 4444"]);
+    let (ok, out) = cli(&["show", "-q", "-s", "-a", "UsedCodes"], &path, &["Códigos de respaldo/Google"]);
+    assert!(ok);
+    assert_eq!(out.trim(), "1111 2222");
+    let (ok, out) = cli(&["show", "-q", "-s", "-a", "Password"], &path, &["Claves API/OpenAI"]);
+    assert!(ok);
+    assert_eq!(out.trim(), "sk-proj-abc");
+    // La caducidad es la de KeePass: KeePassXC la ve como fecha de expiración.
+    let (ok, xml) = cli(&["export", "-q", "-f", "xml"], &path, &[]);
+    assert!(ok);
+    let entry = xml.split("<Entry>").find(|e| e.contains("sk-proj-abc") || e.contains("OpenAI")).unwrap();
+    assert!(entry.contains("<Expires>True</Expires>"), "{entry}");
+}

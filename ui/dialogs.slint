@@ -1,213 +1,133 @@
-import { Theme } from "theme.slint";
+import { Theme, Kinds } from "theme.slint";
 import { State, GenOptions } from "state.slint";
-import { Btn, IconBtn, Overlay, Notice } from "widgets.slint";
+import { Btn, IconBtn, Overlay, Notice, Glyphs, Toggle, Segmented, Slider, Plate, Kbd } from "widgets.slint";
 
-component CheckRow inherits Rectangle {
+component OptionLabel inherits HorizontalLayout {
     in property <string> text;
-    in property <bool> checked;
-    in property <bool> enabled: true;
-    callback toggled();
-    height: 30px;
-    accessible-role: checkbox;
-    accessible-label: root.text;
-    accessible-checked: root.checked;
-    accessible-enabled: root.enabled;
-    accessible-action-default => { if (root.enabled) { root.toggled(); } }
-    focus := FocusScope {
-        enabled: root.enabled;
-        key-pressed(e) => {
-            if (e.text == " ") { root.toggled(); return accept; }
-            return reject;
-        }
-    }
-    TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { focus.focus(); root.toggled(); } }
-    HorizontalLayout {
-        spacing: 10px;
-        opacity: root.enabled ? 1 : 0.55;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 18px;
-                height: 18px;
-                border-radius: 5px;
-                background: root.checked ? Theme.door : Theme.card;
-                border-width: root.checked ? 0px : 1.5px;
-                border-color: focus.has-focus ? Theme.brass : #B9C6BD;
-                if root.checked: Image {
-                    x: 2px; y: 2px; width: 14px; height: 14px;
-                    source: @image-url("icons/check.svg");
-                    colorize: Theme.brass-soft;
-                }
-            }
-        }
-        Text { text: root.text; color: Theme.ink; font-size: 14px; vertical-alignment: center; }
-    }
-}
-
-component LengthSlider inherits Rectangle {
-    in-out property <int> value;
-    in property <int> minimum: 8;
-    in property <int> maximum: 64;
-    callback changed(int);
-    property <float> ratio: (root.value - root.minimum) / (root.maximum - root.minimum);
-    height: 26px;
-    accessible-role: slider;
-    accessible-label: "Longitud";
-    accessible-value: root.value;
-    accessible-value-minimum: root.minimum;
-    accessible-value-maximum: root.maximum;
-    accessible-value-step: 1;
-
-    function set(v: int) {
-        if (v != root.value && v >= root.minimum && v <= root.maximum) {
-            root.value = v;
-            root.changed(v);
-        }
-    }
-    function from-x(x: length) {
-        root.set(Math.round(root.minimum + (root.maximum - root.minimum) * Math.clamp(x / root.width, 0, 1)));
-    }
-
-    Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: Theme.line; }
-    Rectangle { x: 0; y: (parent.height - 4px) / 2; width: parent.width * root.ratio; height: 4px; border-radius: 2px; background: Theme.brass; }
-    Rectangle {
-        x: (parent.width - self.width) * root.ratio;
-        y: (parent.height - self.height) / 2;
-        width: 20px;
-        height: 20px;
-        border-radius: 10px;
-        background: Theme.card;
-        border-width: 2px;
-        border-color: focus.has-focus ? Theme.door : Theme.brass;
-        drop-shadow-blur: 3px;
-        drop-shadow-color: #000000.with-alpha(0.18);
-    }
-    focus := FocusScope {
-        key-pressed(e) => {
-            if (e.text == Key.LeftArrow || e.text == Key.DownArrow) { root.set(root.value - 1); return accept; }
-            if (e.text == Key.RightArrow || e.text == Key.UpArrow) { root.set(root.value + 1); return accept; }
-            return reject;
-        }
-    }
-    TouchArea {
-        mouse-cursor: pointer;
-        pointer-event(e) => {
-            if (e.kind == PointerEventKind.down) { focus.focus(); root.from-x(self.mouse-x); }
-        }
-        moved => { if (self.pressed) { root.from-x(self.mouse-x); } }
-    }
+    in property <string> value;
+    Text { text: root.text; color: Theme.ink; font-size: Theme.t-body; font-weight: 600; horizontal-stretch: 1; }
+    Text { text: root.value; color: Theme.ink-2; font-size: Theme.t-small; }
 }
 
 export component GeneratorDialog inherits Overlay {
     title: "Generador de contraseñas";
-    dialog-width: 480px;
+    dialog-width: 540px;
     close => { State.show-generator = false; }
 
     property <GenOptions> o: State.gen-options;
     property <int> active-classes: (o.upper ? 1 : 0) + (o.lower ? 1 : 0) + (o.digits ? 1 : 0) + (o.symbols ? 1 : 0);
+    function apply() { State.regenerate(State.gen-options); }
 
+    Segmented {
+        options: ["Aleatoria", "Fácil de recordar", "PIN"];
+        value: o.mode;
+        changed(i) => { State.gen-options.mode = i; root.apply(); }
+    }
+
+    // La contraseña: lo más visible del diálogo.
     Rectangle {
         border-radius: Theme.r-md;
-        background: Theme.door;
-        min-height: 64px;
-        HorizontalLayout {
-            padding: 14px;
-            padding-left: 16px;
-            spacing: 8px;
-            Text {
-                text: State.gen-password;
-                color: Theme.brass-soft;
-                font-family: Theme.mono;
-                font-size: 17px;
-                wrap: char-wrap;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
+        background: Theme.sunken;
+        border-width: 1px;
+        border-color: Theme.line;
+        min-height: 92px;
+        VerticalLayout {
+            padding: 16px;
+            padding-left: 18px;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Glyphs { lines: State.gen-lines; font-size: 19px; }
+                    if State.gen-lines.length == 0: Text { text: State.gen-strength; color: Theme.danger; font-size: Theme.t-body; }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    IconBtn { label: "Generar otra"; icon: @image-url("icons/refresh.svg"); clicked => { root.apply(); } }
+                }
             }
-            VerticalLayout {
-                alignment: center;
-                IconBtn { kind: "door"; label: "Generar otra"; icon: @image-url("icons/refresh.svg"); clicked => { State.regenerate(State.gen-options); } }
+            HorizontalLayout {
+                spacing: 10px;
+                for i in 4: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 5px;
+                        border-radius: 3px;
+                        background: i < State.gen-level
+                            ? (State.gen-level <= 1 ? Theme.danger : State.gen-level == 2 ? Theme.warn : Theme.ok)
+                            : Theme.line-strong;
+                        animate background { duration: 150ms; }
+                    }
+                }
+                Text { text: State.gen-strength; color: Theme.ink; font-size: Theme.t-small; font-weight: 600; width: 74px; horizontal-alignment: right; }
             }
+            Text { text: State.gen-detail; color: Theme.ink-3; font-size: Theme.t-caption; }
         }
     }
 
-    HorizontalLayout {
+    if o.mode == 0: VerticalLayout {
         spacing: 10px;
-        for i in 4: VerticalLayout {
-            alignment: center;
-            Rectangle {
-                height: 6px;
-                border-radius: 3px;
-                background: i < State.gen-level
-                    ? (State.gen-level <= 1 ? Theme.danger : State.gen-level == 2 ? Theme.brass : Theme.ok)
-                    : Theme.line;
+        OptionLabel { text: "Longitud"; value: o.length + " caracteres"; }
+        Slider { label: "Longitud"; minimum: 8; maximum: 64; value: o.length; changed(v) => { State.gen-options.length = v; root.apply(); } }
+        VerticalLayout {
+            spacing: 0px;
+            Toggle { text: "Mayúsculas"; hint: "A–Z"; checked: o.upper; enabled: !(o.upper && active-classes == 1); toggled => { State.gen-options.upper = !o.upper; root.apply(); } }
+            Toggle { text: "Minúsculas"; hint: "a–z"; checked: o.lower; enabled: !(o.lower && active-classes == 1); toggled => { State.gen-options.lower = !o.lower; root.apply(); } }
+            Toggle { text: "Números"; hint: "0–9"; checked: o.digits; enabled: !(o.digits && active-classes == 1); toggled => { State.gen-options.digits = !o.digits; root.apply(); } }
+            Toggle { text: "Símbolos"; hint: "! @ # $ % & * …"; checked: o.symbols; enabled: !(o.symbols && active-classes == 1); toggled => { State.gen-options.symbols = !o.symbols; root.apply(); } }
+            Toggle { text: "Evitar caracteres parecidos"; hint: "Sin I l 1 | O 0 o, para leerla o dictarla sin errores"; checked: o.similar; toggled => { State.gen-options.similar = !o.similar; root.apply(); } }
+        }
+    }
+
+    if o.mode == 1: VerticalLayout {
+        spacing: 10px;
+        OptionLabel { text: "Palabras"; value: o.words + " palabras"; }
+        Slider { label: "Palabras"; minimum: 3; maximum: 10; value: o.words; changed(v) => { State.gen-options.words = v; root.apply(); } }
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: "Separador"; color: Theme.ink; font-size: Theme.t-body; vertical-alignment: center; horizontal-stretch: 1; }
+            Segmented {
+                width: 220px;
+                options: ["-", ".", "_", "espacio"];
+                value: o.separator == "." ? 1 : o.separator == "_" ? 2 : o.separator == " " ? 3 : 0;
+                changed(i) => { State.gen-options.separator = i == 1 ? "." : i == 2 ? "_" : i == 3 ? " " : "-"; root.apply(); }
             }
+        }
+        VerticalLayout {
+            Toggle { text: "Mayúscula inicial"; hint: "Tirula-Bakemo en vez de tirula-bakemo"; checked: o.capitalize; toggled => { State.gen-options.capitalize = !o.capitalize; root.apply(); } }
+            Toggle { text: "Añadir una cifra"; hint: "Muchas webs piden al menos un número"; checked: o.number; toggled => { State.gen-options.number = !o.number; root.apply(); } }
         }
         Text {
-            text: State.gen-strength;
-            width: 76px;
-            color: Theme.moss;
-            font-size: 13px;
-            font-weight: 600;
-            horizontal-alignment: right;
+            text: "Palabras inventadas que se pueden pronunciar: fáciles de recordar y de teclear en el móvil.";
+            color: Theme.ink-3;
+            font-size: Theme.t-caption;
+            wrap: word-wrap;
         }
     }
 
-    VerticalLayout {
-        spacing: 8px;
-        HorizontalLayout {
-            Text { text: "Longitud"; color: Theme.ink; font-size: 14px; font-weight: 600; horizontal-stretch: 1; }
-            Text { text: o.length + " caracteres"; color: Theme.moss; font-size: 13.5px; }
-        }
-        LengthSlider {
-            value: o.length;
-            changed(v) => {
-                State.gen-options.length = v;
-                State.regenerate(State.gen-options);
-            }
-        }
-    }
-
-    VerticalLayout {
-        spacing: 2px;
-        CheckRow {
-            text: "Mayúsculas (A–Z)";
-            checked: o.upper;
-            enabled: !(o.upper && active-classes == 1);
-            toggled => { State.gen-options.upper = !o.upper; State.regenerate(State.gen-options); }
-        }
-        CheckRow {
-            text: "Minúsculas (a–z)";
-            checked: o.lower;
-            enabled: !(o.lower && active-classes == 1);
-            toggled => { State.gen-options.lower = !o.lower; State.regenerate(State.gen-options); }
-        }
-        CheckRow {
-            text: "Números (0–9)";
-            checked: o.digits;
-            enabled: !(o.digits && active-classes == 1);
-            toggled => { State.gen-options.digits = !o.digits; State.regenerate(State.gen-options); }
-        }
-        CheckRow {
-            text: "Símbolos (! @ # $ …)";
-            checked: o.symbols;
-            enabled: !(o.symbols && active-classes == 1);
-            toggled => { State.gen-options.symbols = !o.symbols; State.regenerate(State.gen-options); }
-        }
-        CheckRow {
-            text: "Evitar caracteres parecidos (I l 1 O 0 o)";
-            checked: o.similar;
-            toggled => { State.gen-options.similar = !o.similar; State.regenerate(State.gen-options); }
+    if o.mode == 2: VerticalLayout {
+        spacing: 10px;
+        OptionLabel { text: "Cifras"; value: o.pin-length + " cifras"; }
+        Slider { label: "Cifras"; minimum: 4; maximum: 12; value: o.pin-length; changed(v) => { State.gen-options.pin-length = v; root.apply(); } }
+        Text {
+            text: "Para tarjetas, candados o desbloqueos. Un PIN solo es seguro si hay un límite de intentos.";
+            color: Theme.ink-3;
+            font-size: Theme.t-caption;
+            wrap: word-wrap;
         }
     }
 
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        if State.gen-for-form: Btn { kind: "primary"; text: "Usar esta"; icon: @image-url("icons/check.svg"); clicked => { State.use-generated(); } }
+        if State.gen-for-form: Btn { kind: "primary"; text: "Usar esta"; icon: @image-url("icons/check.svg"); enabled: State.gen-password != ""; clicked => { State.use-generated(); } }
         Btn {
             kind: State.gen-for-form ? "secondary" : "primary";
             text: "Copiar";
             icon: @image-url("icons/copy.svg");
+            enabled: State.gen-password != "";
             clicked => { State.copy-generated(); }
         }
         Btn { kind: "ghost"; text: "Cerrar"; clicked => { State.show-generator = false; } }
@@ -223,30 +143,31 @@ component Stepper inherits HorizontalLayout {
     spacing: 6px;
     alignment: start;
     IconBtn {
+        kind: "secondary";
         label: "Menos";
-        text: "";
         icon: @image-url("icons/minus.svg");
         enabled: root.value > root.minimum;
         clicked => { root.value = max(root.minimum, root.value - root.step); }
     }
     Rectangle {
-        width: 104px;
+        width: 108px;
         border-radius: Theme.r-sm;
         background: Theme.field;
         border-width: 1px;
-        border-color: Theme.line;
+        border-color: Theme.line-strong;
         accessible-role: spinbox;
         accessible-value: root.value;
         Text {
             width: parent.width; height: parent.height;
             text: root.value + " " + root.unit;
-            font-size: 14px;
+            font-size: Theme.t-body;
             color: Theme.ink;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
     }
     IconBtn {
+        kind: "secondary";
         label: "Más";
         icon: @image-url("icons/plus.svg");
         enabled: root.value < root.maximum;
@@ -254,36 +175,54 @@ component Stepper inherits HorizontalLayout {
     }
 }
 
+component SettingBlock inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    spacing: 8px;
+    Text { text: root.title; color: Theme.ink; font-size: Theme.t-body; font-weight: 600; }
+    if root.text != "": Text { text: root.text; wrap: word-wrap; color: Theme.ink-2; font-size: Theme.t-small; }
+    @children
+}
+
 export component SettingsDialog inherits Overlay {
     title: "Ajustes";
-    close => { State.show-settings = false; }
+    dialog-width: 500px;
+    // Cerrar sin guardar deshace la vista previa del tema.
+    close => { State.preview-theme(-1); State.show-settings = false; }
     property <int> seconds: State.set-seconds;
+    property <int> theme: State.set-theme;
 
-    VerticalLayout {
-        spacing: 8px;
-        Text { text: "Borrar del portapapeles las contraseñas copiadas tras"; color: Theme.ink; font-size: 14px; font-weight: 600; wrap: word-wrap; }
+    SettingBlock {
+        title: "Apariencia";
+        Segmented {
+            options: ["Como Windows", "Claro", "Oscuro"];
+            icons: [@image-url("icons/monitor.svg"), @image-url("icons/sun.svg"), @image-url("icons/moon.svg")];
+            value: root.theme;
+            changed(i) => { root.theme = i; State.preview-theme(i); }
+        }
+    }
+
+    Rectangle { height: 1px; background: Theme.line; }
+
+    SettingBlock {
+        title: "Portapapeles";
+        text: "Las contraseñas, códigos y claves copiados se borran solos pasado este tiempo, y nunca entran en el historial del portapapeles de Windows.";
         Stepper { value <=> root.seconds; minimum: 5; maximum: 120; unit: "segundos"; }
     }
 
     Rectangle { height: 1px; background: Theme.line; }
 
-    VerticalLayout {
-        spacing: 8px;
-        Text { text: "Copia de seguridad"; color: Theme.ink; font-size: 14px; font-weight: 600; }
-        Text {
-            text: "Guarda la bóveda y su archivo clave (.keyx) donde quieras, por ejemplo en un USB. Te harán falta si cambias de PC o reinstalas Windows.";
-            wrap: word-wrap;
-            color: Theme.moss;
-            font-size: 13.5px;
-        }
+    SettingBlock {
+        title: "Copia de seguridad";
+        text: "Guarda la bóveda y su archivo clave (.keyx) juntos, por ejemplo en un USB. Te harán falta si cambias de PC o reinstalas Windows.";
         HorizontalLayout {
             alignment: start;
             Btn { text: "Exportar una copia"; icon: @image-url("icons/download.svg"); clicked => { State.export-copy(); } }
         }
         if State.set-vault-path != "": Text {
-            text: "Bóveda: " + State.set-vault-path;
-            color: Theme.moss;
-            font-size: 12.5px;
+            text: "Bóveda actual: " + State.set-vault-path;
+            color: Theme.ink-3;
+            font-size: Theme.t-caption;
             overflow: elide;
         }
     }
@@ -293,22 +232,75 @@ export component SettingsDialog inherits Overlay {
 
     HorizontalLayout {
         spacing: 8px;
-        Btn { kind: "primary"; text: "Guardar"; clicked => { State.save-settings(root.seconds); } }
-        Btn { kind: "ghost"; text: "Cancelar"; clicked => { State.show-settings = false; } }
+        Btn { kind: "primary"; text: "Guardar"; clicked => { State.save-settings(root.seconds, root.theme); } }
+        Btn { kind: "ghost"; text: "Cancelar"; clicked => { root.close(); } }
         Rectangle { horizontal-stretch: 1; }
-        Text { text: "The Vault 1.0 · Hecho con Slint"; color: Theme.moss; font-size: 12px; vertical-alignment: center; }
+        Text { text: "The Vault " + State.version + " · Hecho con Slint"; color: Theme.ink-3; font-size: Theme.t-caption; vertical-alignment: center; }
     }
 }
 
 export component DeleteDialog inherits Overlay {
-    title: "¿Borrar «" + State.d-title + "»?";
-    dialog-width: 420px;
+    title: "¿Borrar «" + State.detail.title + "»?";
+    subtitle: "Se borrará de la bóveda y no se puede deshacer.";
+    dialog-width: 440px;
     close => { State.confirm-delete = false; }
-    Text { text: "Se borrará de la bóveda y no se puede deshacer."; color: Theme.moss; font-size: 14px; wrap: word-wrap; }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
         Btn { kind: "danger-fill"; text: "Borrar"; icon: @image-url("icons/trash.svg"); clicked => { State.do-delete(); } }
         Btn { kind: "ghost"; text: "Cancelar"; clicked => { State.confirm-delete = false; } }
+    }
+}
+
+// Menú de "Nuevo": un tipo por fila, con su tecla.
+export component NewMenu inherits Rectangle {
+    TouchArea { clicked => { State.show-new-menu = false; } }
+    FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { State.show-new-menu = false; return accept; }
+            if (e.text >= "1" && e.text <= "5" && e.text.character-count == 1) {
+                State.new-entry(e.text.to-float() - 1);
+                return accept;
+            }
+            return reject;
+        }
+        Rectangle {
+            x: 12px;
+            y: 96px;
+            width: 300px;
+            height: items.preferred-height;
+            background: Theme.raised;
+            border-radius: Theme.r-md;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #000000.with-alpha(Theme.dark ? 0.5 : 0.18);
+            drop-shadow-offset-y: 8px;
+            accessible-role: list;
+            accessible-label: "Nueva entrada";
+            TouchArea { }
+            items := VerticalLayout {
+                padding: 6px;
+                spacing: 2px;
+                for kind in 5: Rectangle {
+                    height: 44px;
+                    border-radius: Theme.r-sm;
+                    background: touch.has-hover ? Theme.hover : transparent;
+                    accessible-role: button;
+                    accessible-label: Kinds.names[kind];
+                    accessible-action-default => { State.new-entry(kind); }
+                    touch := TouchArea { mouse-cursor: pointer; clicked => { State.new-entry(kind); } }
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 10px;
+                        spacing: 11px;
+                        VerticalLayout { alignment: center; Plate { kind: kind; icon-only: true; size: 28px; } }
+                        Text { text: Kinds.names[kind]; color: Theme.ink; font-size: Theme.t-body; vertical-alignment: center; horizontal-stretch: 1; }
+                        VerticalLayout { alignment: center; Kbd { text: kind + 1; } }
+                    }
+                }
+            }
+        }
     }
 }

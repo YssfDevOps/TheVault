@@ -1,34 +1,99 @@
-// The Vault: acero verde de puerta acorazada y herrajes de latón.
-export global Theme {
-    // Puerta (barra lateral y bienvenida)
-    out property <color> door: #13302A;
-    out property <color> door-2: #1B3D36;
-    out property <color> door-3: #24493F;
-    out property <color> door-line: #2B5047;
-    out property <color> door-text: #E4ECE7;
-    out property <color> door-muted: #9DB3A9;
-    // Latón
-    out property <color> brass: #C9A13B;
-    out property <color> brass-hover: #D8B24F;
-    out property <color> brass-soft: #E9CD7C;
-    out property <color> brass-ink: #3D2E06;
-    // Papel (zona principal)
-    out property <color> paper: #F3F5F1;
-    out property <color> card: #FFFFFF;
-    out property <color> ink: #18221F;
-    out property <color> moss: #5E7A6E;
-    out property <color> line: #DCE3DD;
-    out property <color> field: #FBFCFA;
-    out property <color> danger: #A23B2A;
-    out property <color> ok: #2F6B4F;
+// The Vault: acero claro (u oscuro) con verde esmalte de caja fuerte y un toque de latón.
+// Todos los colores salen de aquí: el modo oscuro solo cambia este archivo.
+import { Palette } from "std-widgets.slint";
 
-    out property <string> font: "Segoe UI";
+export global Theme {
+    // 0 sigue a Windows, 1 claro, 2 oscuro. Rust lo fija al arrancar y desde Ajustes.
+    // Con 0, Palette.color-scheme queda en "unknown" y su fondo sigue en vivo al de Windows:
+    // así se sabe si Windows está en modo oscuro sin consultar el registro.
+    in-out property <int> mode: 0;
+    out property <bool> system-dark: Palette.background == #1C1C1C;
+    out property <bool> dark: mode == 2 || (mode == 0 && system-dark);
+
+    // Superficies, de fuera hacia dentro.
+    out property <color> rail: dark ? #111614 : #ECEFED;
+    out property <color> list: dark ? #151B19 : #F6F8F7;
+    out property <color> page: dark ? #1A211F : #FFFFFF;
+    out property <color> raised: dark ? #222B28 : #FFFFFF;
+    out property <color> sunken: dark ? #131917 : #F1F4F2;
+    out property <color> field: dark ? #121816 : #FFFFFF;
+    out property <color> hover: dark ? #FFFFFF.with-alpha(0.05) : #10201A.with-alpha(0.045);
+    out property <color> pressed: dark ? #FFFFFF.with-alpha(0.09) : #10201A.with-alpha(0.08);
+    out property <color> selected: dark ? #2A3632 : #FFFFFF;
+    out property <color> line: dark ? #2A3430 : #DFE5E2;
+    out property <color> line-strong: dark ? #3A4642 : #C9D2CE;
+    out property <color> scrim: dark ? #000000.with-alpha(0.55) : #0E1916.with-alpha(0.38);
+
+    // Texto
+    out property <color> ink: dark ? #E7EDEA : #14201B;
+    out property <color> ink-2: dark ? #A3B1AB : #55655F;
+    out property <color> ink-3: dark ? #73827C : #84928C;
+
+    // Marca: verde esmalte y latón.
+    out property <color> accent: dark ? #46B48F : #1D6A55;
+    out property <color> accent-hover: dark ? #58C39E : #175947;
+    out property <color> accent-ink: dark ? #0B1C16 : #FFFFFF;
+    out property <color> accent-soft: dark ? #46B48F.with-alpha(0.14) : #1D6A55.with-alpha(0.09);
+    out property <color> brass: dark ? #D9B154 : #A97F1E;
+    out property <color> brass-soft: dark ? #D9B154.with-alpha(0.16) : #C9A13B.with-alpha(0.16);
+
+    // Estados
+    out property <color> danger: dark ? #EE7B6A : #B3372A;
+    out property <color> danger-soft: dark ? #EE7B6A.with-alpha(0.14) : #B3372A.with-alpha(0.08);
+    out property <color> warn: dark ? #E5B25A : #9A6410;
+    out property <color> warn-soft: dark ? #E5B25A.with-alpha(0.15) : #C98A1B.with-alpha(0.12);
+    out property <color> ok: dark ? #5DC28F : #1F7A50;
+    out property <color> ok-soft: dark ? #5DC28F.with-alpha(0.14) : #1F7A50.with-alpha(0.09);
+
+    // Secretos a la vista: cifras y símbolos con su propio color, para leerlos sin errores.
+    out property <color> glyph-letter: ink;
+    out property <color> glyph-digit: dark ? #6EC3F0 : #1F63A8;
+    out property <color> glyph-symbol: dark ? #E7A85C : #A2570F;
+
+    // Placas de cada tipo de entrada.
+    out property <[color]> plates: dark
+        ? [#3E7F6B, #4C6E8F, #7C5E8E, #8E6A3A, #8A5146, #557A4A, #5B6573]
+        : [#2F6F5C, #3F6587, #725483, #8D6528, #9A4F40, #4E7342, #55606E];
+    out property <color> plate-login: dark ? #4C6E8F : #3F6587;
+    out property <color> plate-codes: dark ? #2F7C6D : #2B6E62;
+    out property <color> plate-api: dark ? #7158A6 : #634A93;
+    out property <color> plate-command: dark ? #2C3532 : #24302C;
+    out property <color> plate-note: dark ? #8E6F2E : #8A6A22;
+
+    out property <string> font: "Segoe UI Variable Text";
+    out property <string> display: "Segoe UI Variable Display";
     out property <string> mono: "Cascadia Mono";
 
-    out property <length> r-sm: 6px;
+    out property <length> r-xs: 5px;
+    out property <length> r-sm: 7px;
     out property <length> r-md: 10px;
     out property <length> r-lg: 14px;
 
-    // Placas de las entradas: tonos apagados que conviven con el verde y el latón.
-    out property <[color]> plates: [#B08A2E, #4F7466, #2E7472, #9A5638, #52667A, #77577A];
+    // Escala tipográfica.
+    out property <length> t-caption: 12px;
+    out property <length> t-small: 13px;
+    out property <length> t-body: 14px;
+    out property <length> t-value: 15px;
+    out property <length> t-title: 20px;
+    out property <length> t-display: 26px;
+}
+
+// Tipos de entrada, igual que en Rust.
+export global Kinds {
+    out property <int> login: 0;
+    out property <int> codes: 1;
+    out property <int> api: 2;
+    out property <int> command: 3;
+    out property <int> note: 4;
+    out property <[string]> names: ["Contraseña", "Códigos de respaldo", "Clave API", "Comando", "Nota segura"];
+    out property <[string]> new-titles: ["Nueva contraseña", "Nuevos códigos de respaldo", "Nueva clave API", "Nuevo comando", "Nueva nota segura"];
+    out property <[string]> edit-titles: ["Editar contraseña", "Editar códigos de respaldo", "Editar clave API", "Editar comando", "Editar nota segura"];
+    out property <[string]> plural: ["Contraseñas", "Códigos de respaldo", "Claves API", "Comandos", "Notas seguras"];
+    out property <[image]> icons: [
+        @image-url("icons/key.svg"),
+        @image-url("icons/codes.svg"),
+        @image-url("icons/api.svg"),
+        @image-url("icons/terminal.svg"),
+        @image-url("icons/note.svg"),
+    ];
 }

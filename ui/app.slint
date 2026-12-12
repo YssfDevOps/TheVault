@@ -1,52 +1,70 @@
-import { Theme } from "theme.slint";
-import { State, Row, LoginData, CommandData, GenOptions } from "state.slint";
+import { Palette } from "std-widgets.slint";
+import { Theme, Kinds } from "theme.slint";
+import { State, Row, Detail, FormData, GenOptions, Glyph, GlyphLine, CodeItem } from "state.slint";
 import { Welcome } from "welcome.slint";
-import { Sidebar } from "sidebar.slint";
-import { LoginDetail, CommandDetail, EmptyMain, LoginForm, CommandForm, Toast } from "content.slint";
-import { GeneratorDialog, SettingsDialog, DeleteDialog } from "dialogs.slint";
+import { Rail, EntryList } from "sidebar.slint";
+import { DetailView, EmptyMain, EntryForm, Toast } from "content.slint";
+import { GeneratorDialog, SettingsDialog, DeleteDialog, NewMenu } from "dialogs.slint";
 
-export { State, Row, LoginData, CommandData, GenOptions }
+export { State, Theme, Row, Detail, FormData, GenOptions, Glyph, GlyphLine, CodeItem }
 
 component VaultScreen inherits FocusScope {
+    callback move-selection(int);
     // Atajos de teclado de toda la bóveda.
     key-pressed(e) => {
-        if (e.modifiers.control && (e.text == "f" || e.text == "F")) { side.focus-search(); return accept; }
-        if (e.modifiers.control && e.modifiers.shift && (e.text == "n" || e.text == "N")) { State.new-command(); return accept; }
-        if (e.modifiers.control && (e.text == "n" || e.text == "N")) { State.new-login(); return accept; }
+        if (e.modifiers.control && (e.text == "f" || e.text == "F")) { list.focus-search(); return accept; }
+        if (e.modifiers.control && (e.text == "n" || e.text == "N")) { State.show-new-menu = true; return accept; }
+        if (e.modifiers.control && (e.text == "g" || e.text == "G")) { State.open-generator(State.mode != "view" && (State.form.kind == 0)); return accept; }
+        if (e.modifiers.control && e.text == ",") { State.open-settings(); return accept; }
         if (e.text == Key.Escape && State.mode != "view") { State.cancel-form(); return accept; }
+        if (State.mode == "view" && e.text == Key.DownArrow) { root.move-selection(1); return accept; }
+        if (State.mode == "view" && e.text == Key.UpArrow) { root.move-selection(-1); return accept; }
         return reject;
     }
-    init => { side.focus-search(); }
+    init => { list.focus-search(); }
 
     HorizontalLayout {
-        side := Sidebar { width: 312px; }
+        Rail { width: 224px; }
+        list := EntryList { width: 316px; }
         Rectangle {
-            background: Theme.paper;
-            if State.mode == "login": LoginForm { width: parent.width; height: parent.height; }
-            if State.mode == "command": CommandForm { width: parent.width; height: parent.height; }
-            if State.mode == "view" && State.has-detail && State.detail-login: LoginDetail { width: parent.width; height: parent.height; }
-            if State.mode == "view" && State.has-detail && !State.detail-login: CommandDetail { width: parent.width; height: parent.height; }
+            background: Theme.page;
+            if State.mode != "view": EntryForm { width: parent.width; height: parent.height; }
+            if State.mode == "view" && State.has-detail: DetailView { width: parent.width; height: parent.height; }
             if State.mode == "view" && !State.has-detail: EmptyMain { width: parent.width; height: parent.height; }
             Toast {
                 x: (parent.width - self.width) / 2;
-                y: parent.height - self.height - 22px;
+                y: parent.height - self.height - 24px;
             }
         }
     }
 }
 
 export component AppWindow inherits Window {
+    callback move-selection(int);
     title: "The Vault";
     icon: @image-url("../assets/icon.svg");
-    preferred-width: 1040px;
-    preferred-height: 680px;
-    min-width: 780px;
-    min-height: 540px;
+    preferred-width: 1180px;
+    preferred-height: 740px;
+    min-width: 920px;
+    min-height: 580px;
     default-font-family: Theme.font;
-    background: Theme.paper;
+    background: Theme.page;
+
+    // El tema elegido también se aplica a las barras de desplazamiento de Slint.
+    property <bool> dark: Theme.dark;
+    changed dark => { State.dark-changed(self.dark); }
+    property <int> theme-mode: Theme.mode;
+    changed theme-mode => {
+        Palette.color-scheme = Theme.mode == 1 ? ColorScheme.light : Theme.mode == 2 ? ColorScheme.dark : ColorScheme.unknown;
+    }
 
     if State.screen == "welcome": Welcome { width: parent.width; height: parent.height; }
-    if State.screen == "vault": VaultScreen { width: parent.width; height: parent.height; }
+    if State.screen == "vault": VaultScreen {
+        width: parent.width;
+        height: parent.height;
+        move-selection(d) => { root.move-selection(d); }
+    }
+    if State.show-new-menu: NewMenu { width: parent.width; height: parent.height; }
     if State.show-generator: GeneratorDialog { width: parent.width; height: parent.height; }
     if State.show-settings: SettingsDialog { width: parent.width; height: parent.height; }
     if State.confirm-delete: DeleteDialog { width: parent.width; height: parent.height; }

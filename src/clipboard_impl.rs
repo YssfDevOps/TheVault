@@ -108,8 +108,10 @@ impl Open {
     pub(crate) fn text(&self) -> Option<String> {
         self.with_bytes(u32::from(CF_UNICODETEXT.0), |bytes| {
             let wide: Vec<u16> = bytes
-                .chunks_exact(2)
-                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| u16::from_le_bytes(*c))
                 .take_while(|&w| w != 0)
                 .collect();
             String::from_utf16_lossy(&wide)

@@ -4,18 +4,31 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::VaultError;
+use crate::{generator::GeneratorOptions, model::VaultError};
+
+/// Apariencia: seguir a Windows o fijar una.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub vault_path: Option<PathBuf>,
     pub clipboard_seconds: u16,
+    pub theme: Theme,
+    /// Últimas opciones del generador, para no tener que elegirlas cada vez.
+    pub generator: GeneratorOptions,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { vault_path: None, clipboard_seconds: 20 }
+        Self { vault_path: None, clipboard_seconds: 20, theme: Theme::System, generator: GeneratorOptions::default() }
     }
 }
 
@@ -121,7 +134,12 @@ mod tests {
     fn save_then_load() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sub").join("settings.json");
-        let s = Settings { vault_path: Some(r"D:\Bóveda\mía.kdbx".into()), clipboard_seconds: 45 };
+        let s = Settings {
+            vault_path: Some(r"D:\Bóveda\mía.kdbx".into()),
+            clipboard_seconds: 45,
+            theme: Theme::Dark,
+            generator: GeneratorOptions { words: 6, separator: '.', ..Default::default() },
+        };
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path), s);
     }
@@ -150,13 +168,23 @@ mod tests {
     }
 
     #[test]
-    fn settings_json_has_only_two_keys() {
+    fn settings_from_version_1_keep_their_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, r#"{"vaultPath":"C:\\v.kdbx","clipboardSeconds":30}"#).unwrap();
+        let s = Settings::load(&path);
+        assert_eq!((s.clipboard_seconds, s.theme), (30, Theme::System));
+        assert_eq!(s.vault_path, Some(PathBuf::from(r"C:\v.kdbx")));
+    }
+
+    #[test]
+    fn settings_json_has_no_secrets() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         Settings::default().save(&path).unwrap();
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let mut keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["clipboardSeconds", "vaultPath"]);
+        assert_eq!(keys, ["clipboardSeconds", "generator", "theme", "vaultPath"]);
     }
 }

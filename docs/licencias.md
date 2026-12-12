@@ -20,12 +20,15 @@ escritorio a cambio de atribución visible. La atribución aparece en el README 
 | sha2 | 0.11.3 | MIT OR Apache-2.0 | Detectar cambios externos; hash del archivo clave |
 | getrandom | 0.4.4 | MIT OR Apache-2.0 | Aleatoriedad del sistema |
 | hex | 0.4.3 | MIT OR Apache-2.0 | Formato del archivo clave |
-| windows | 0.101.0 | MIT OR Apache-2.0 | Portapapeles, DPAPI e instancia única |
+| windows | 0.101.0 | MIT OR Apache-2.0 | Portapapeles, DPAPI, instancia única, abrir enlaces y barra de título oscura |
+| chrono | 0.4.46 | MIT OR Apache-2.0 | Fechas de caducidad y de modificación (ya la usa keepass) |
+| raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib | Ventana nativa para la barra de título oscura |
 | serde, serde_json | 1.0.230, 1.0.157 | MIT OR Apache-2.0 | Ajustes |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | Errores |
 | uuid | 1.29.3 | Apache-2.0 OR MIT | Identificadores de entradas |
 | embed-resource *(compilación)* | 3.0.12 | MIT | Icono del ejecutable |
 | tempfile, png *(pruebas)* | 3.27.0, 0.17.16 | MIT OR Apache-2.0 | Pruebas y capturas |
+| resvg *(herramienta)* | 0.49.0 | Apache-2.0 OR MIT | Generar `icon.ico` desde `icon.svg` (`examples/icon.rs`) |
 
 ## Herramientas externas (no se distribuyen)
 

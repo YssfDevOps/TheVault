@@ -32,6 +32,15 @@ pub struct Backup {
     pub key: PathBuf,
 }
 
+/// Lo que el detalle muestra además del contenido de la entrada.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryMeta {
+    pub favorite: bool,
+    pub modified: Option<chrono::NaiveDateTime>,
+    /// Otros logins con la misma contraseña.
+    pub reused: usize,
+}
+
 pub struct Core {
     session: Session,
     settings: Settings,
@@ -177,14 +186,55 @@ impl Core {
         Ok(Backup { vault: dest.to_path_buf(), key: key_path })
     }
 
-    /// Texto a copiar: `password`, `username` o `command` de la entrada.
+    /// Texto a copiar de una entrada: `password`, `username`, `command`, `secret`, `key_id`,
+    /// `note` o `url`.
     pub fn copy_text(&mut self, id: Uuid, what: &str) -> Result<String, VaultError> {
         let wrong = || VaultError::Invalid("Esa entrada no tiene ese dato".into());
         Ok(match (self.get(id)?, what) {
             (EntryInput::Login(l), "password") => l.password.clone(),
             (EntryInput::Login(l), "username") => l.username.clone(),
+            (EntryInput::Login(l), "url") => l.url.clone(),
+            (EntryInput::Codes(c), "username") => c.account.clone(),
+            (EntryInput::ApiKey(a), "secret") => a.secret.clone(),
+            (EntryInput::ApiKey(a), "key_id") => a.key_id.clone(),
+            (EntryInput::ApiKey(a), "url") => a.url.clone(),
             (EntryInput::Command(c), "command") => c.command.clone(),
+            (EntryInput::Note(n), "note") => n.text.clone(),
             _ => return Err(wrong()),
+        })
+    }
+
+    /// El código número `index` de una entrada de códigos de respaldo.
+    pub fn code(&mut self, id: Uuid, index: usize) -> Result<String, VaultError> {
+        match self.get(id)? {
+            EntryInput::Codes(c) => c.codes.get(index).cloned().ok_or(VaultError::NotFound),
+            _ => Err(VaultError::Invalid("Esa entrada no tiene códigos".into())),
+        }
+    }
+
+    /// Devuelve el primer código sin usar y lo marca como usado.
+    pub fn use_next_code(&mut self, id: Uuid) -> Result<String, VaultError> {
+        let next = self.session.file()?.vault.next_code(id)?;
+        let (index, code) = next.ok_or_else(|| VaultError::Invalid("No quedan códigos sin usar".into()))?;
+        self.change(|v| v.set_code_used(id, index, true))?;
+        Ok(code)
+    }
+
+    pub fn set_code_used(&mut self, id: Uuid, index: usize, used: bool) -> Result<(), VaultError> {
+        self.change(|v| v.set_code_used(id, index, used))
+    }
+
+    pub fn set_favorite(&mut self, id: Uuid, favorite: bool) -> Result<(), VaultError> {
+        self.change(|v| v.set_favorite(id, favorite))
+    }
+
+    /// Datos de la entrada que no son su contenido: favorita, fecha y contraseña repetida.
+    pub fn meta(&mut self, id: Uuid) -> Result<EntryMeta, VaultError> {
+        let vault = &self.session.file()?.vault;
+        Ok(EntryMeta {
+            favorite: vault.is_favorite(id),
+            modified: vault.modified(id),
+            reused: vault.password_reuse(id),
         })
     }
 
@@ -425,6 +475,40 @@ mod tests {
         assert_eq!(e.core.copy_text(c, "command").unwrap(), "Get-Process");
         assert!(matches!(e.core.copy_text(c, "password"), Err(VaultError::Invalid(_))));
         assert!(matches!(e.core.copy_text(l, "otra"), Err(VaultError::Invalid(_))));
+    }
+
+    #[test]
+    fn next_code_is_copied_once_and_saved() {
+        use crate::model::CodesInput;
+        let mut e = env().created();
+        let id = e.core.add(EntryInput::Codes(CodesInput {
+            title: "GitHub".into(),
+            account: String::new(),
+            codes: vec!["uno".into(), "dos".into()],
+            used: vec![],
+            notes: String::new(),
+        })).unwrap();
+        assert_eq!(e.core.use_next_code(id).unwrap(), "uno");
+        let mut next = e.fresh_core();
+        next.open_saved().unwrap();
+        assert_eq!(next.use_next_code(id).unwrap(), "dos");
+        assert!(matches!(next.use_next_code(id), Err(VaultError::Invalid(_))));
+        next.set_code_used(id, 0, false).unwrap();
+        assert_eq!(next.code(id, 1).unwrap(), "dos");
+        assert_eq!(next.use_next_code(id).unwrap(), "uno");
+    }
+
+    #[test]
+    fn meta_reports_favorite_and_reuse() {
+        let mut e = env().created();
+        let a = e.core.add(login("misma")).unwrap();
+        e.core.add(login("misma")).unwrap();
+        e.core.set_favorite(a, true).unwrap();
+        let m = e.core.meta(a).unwrap();
+        assert!(m.favorite && m.reused == 1 && m.modified.is_some());
+        let mut next = e.fresh_core();
+        next.open_saved().unwrap();
+        assert!(next.meta(a).unwrap().favorite);
     }
 
     #[test]

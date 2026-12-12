@@ -1,43 +1,96 @@
 // Todo el estado que comparte la interfaz con Rust.
+// Tipos de entrada (kind): 0 contraseña, 1 códigos de respaldo, 2 clave API, 3 comando, 4 nota.
 
 export struct Row {
     id: string,
-    login: bool,
+    kind: int,
     title: string,
     subtitle: string,
+    // Dato corto a la derecha: intérprete, "7/10" o la caducidad.
     badge: string,
+    badge-level: int, // 0 normal, 1 aviso, 2 problema
     initial: string,
     tint: int,
+    favorite: bool,
 }
 
-export struct LoginData {
-    site: string,
-    url: string,
-    username: string,
-    password: string,
-    notes: string,
+// Un carácter de un secreto a la vista. class: 0 letra, 1 cifra, 2 símbolo.
+export struct Glyph {
+    ch: string,
+    class: int,
 }
 
-export struct CommandData {
+export struct GlyphLine {
+    glyphs: [Glyph],
+}
+
+export struct CodeItem {
+    code: string, // vacío mientras los códigos están ocultos
+    used: bool,
+}
+
+export struct Detail {
+    kind: int,
     title: string,
+    initial: string,
+    tint: int,
+    favorite: bool,
+    modified: string,
+    username: string,
+    url: string,
+    can-open: bool,
+    notes: string,
+    // Contraseña guardada
+    strength: string,
+    strength-level: int, // 1–4
+    reused: int,
+    // Clave API
+    key-id: string,
+    hint: string,
+    expiry: string,
+    expiry-level: int, // -1 sin fecha, 0 bien, 1 pronto, 2 caducada
+    // Códigos
+    codes-left: int,
+    codes-total: int,
+    // Comando
+    command: string,
+    interpreter: string,
+    tags: [string],
+}
+
+export struct FormData {
+    kind: int,
+    title: string,
+    username: string,
+    secret: string,
+    url: string,
+    notes: string,
     command: string,
     interpreter: string,
     tags: string,
-    description: string,
+    codes: string,
+    expires: string,
 }
 
 export struct GenOptions {
+    mode: int, // 0 aleatoria, 1 fácil de recordar, 2 PIN
     length: int,
     upper: bool,
     lower: bool,
     digits: bool,
     symbols: bool,
     similar: bool,
+    words: int,
+    separator: string,
+    capitalize: bool,
+    number: bool,
+    pin-length: int,
 }
 
 export global State {
     // Pantalla: "welcome" o "vault".
     in-out property <string> screen: "welcome";
+    in-out property <bool> busy;
 
     // Bienvenida
     in-out property <bool> missing-key;
@@ -47,12 +100,13 @@ export global State {
     callback open-vault();
     callback choose-key();
 
-    // Lista
+    // Navegación y lista. filter: 0 todo, 1 favoritos, 2 + tipo.
+    in-out property <int> filter;
+    in-out property <[int]> counts: [0, 0, 0, 0, 0];
+    in-out property <int> count-all;
+    in-out property <int> count-favorites;
     in-out property <[Row]> rows;
     in-out property <string> query;
-    in-out property <int> filter; // 0 todo, 1 logins, 2 comandos
-    in-out property <int> count-logins;
-    in-out property <int> count-commands;
     in-out property <string> selected;
     callback search(string);
     callback set-filter(int);
@@ -61,40 +115,38 @@ export global State {
 
     // Detalle
     in-out property <bool> has-detail;
-    in-out property <bool> detail-login;
-    in-out property <string> d-title;
-    in-out property <string> d-initial;
-    in-out property <int> d-tint;
-    in-out property <string> d-username;
-    in-out property <string> d-password;
-    in-out property <bool> d-revealed;
-    in-out property <string> d-url;
-    in-out property <string> d-notes;
-    in-out property <string> d-command;
-    in-out property <string> d-interpreter;
-    in-out property <[string]> d-tags;
-    in-out property <string> d-description;
+    in-out property <Detail> detail;
+    in-out property <bool> revealed;            // contraseña, clave o nota a la vista
+    in-out property <[GlyphLine]> secret-lines; // solo mientras está a la vista
+    in-out property <string> note-text;         // nota segura a la vista
+    in-out property <[CodeItem]> codes;
+    in-out property <bool> codes-revealed;
     callback reveal(bool);
-    callback copy-password();
-    callback copy-username();
-    callback copy-command();
+    callback reveal-codes(bool);
+    callback copy-field(string); // "password", "username", "secret", "key_id", "command", "note", "url"
+    callback copy-code(int);
+    callback toggle-code(int);
+    callback use-next-code();
+    callback toggle-favorite();
+    callback open-url();
 
-    // Formularios: "view", "login" o "command"
+    // Formularios. mode: "view", "new" o "edit".
     in-out property <string> mode: "view";
-    in-out property <bool> editing; // false: nueva entrada
-    in-out property <LoginData> form-login;
-    in-out property <CommandData> form-command;
+    in-out property <FormData> form;
     in-out property <string> form-error;
     in-out property <bool> form-conflict;
     in-out property <string> form-info;
-    in-out property <bool> busy;
-    callback new-login();
-    callback new-command();
+    in-out property <int> form-generation; // sube al abrir un formulario: lo vuelve a crear
+    callback new-entry(int);
     callback edit();
-    callback save-login(LoginData);
-    callback save-command(CommandData);
+    callback save(FormData);
     callback cancel-form();
     callback reload();
+    callback expiry-preset(int) -> string; // días desde hoy → fecha para el campo
+    pure callback count-codes(string) -> int;
+
+    // Menú de "Nuevo"
+    in-out property <bool> show-new-menu;
 
     // Borrar
     in-out property <bool> confirm-delete;
@@ -104,17 +156,21 @@ export global State {
     // Aviso inferior
     in-out property <string> toast;
     in-out property <bool> toast-error;
-    in-out property <int> toast-seconds;     // cuenta atrás del portapapeles (0: sin cuenta)
-    in-out property <int> toast-total;
+    in-out property <int> toast-seconds; // cuenta atrás del portapapeles (0: sin cuenta)
 
     // Generador
     in-out property <bool> show-generator;
     in-out property <bool> gen-for-form;
-    in-out property <GenOptions> gen-options: { length: 20, upper: true, lower: true, digits: true, symbols: true, similar: false };
+    in-out property <GenOptions> gen-options: {
+        mode: 0, length: 20, upper: true, lower: true, digits: true, symbols: true, similar: false,
+        words: 4, separator: "-", capitalize: true, number: true, pin-length: 6,
+    };
+    in-out property <[GlyphLine]> gen-lines;
     in-out property <string> gen-password;
     in-out property <string> gen-strength;
     in-out property <int> gen-level;
-    in-out property <int> gen-applied; // sube cada vez que se usa una contraseña generada en el formulario
+    in-out property <string> gen-detail; // "≈ 98 bits · siglos para adivinarla"
+    in-out property <int> gen-applied;   // sube cada vez que se usa una contraseña generada
     callback open-generator(bool);
     callback regenerate(GenOptions);
     callback copy-generated();
@@ -123,10 +179,14 @@ export global State {
     // Ajustes
     in-out property <bool> show-settings;
     in-out property <int> set-seconds;
+    in-out property <int> set-theme;
     in-out property <string> set-vault-path;
     in-out property <string> set-info;
     in-out property <string> set-error;
+    in-out property <string> version;
     callback open-settings();
-    callback save-settings(int);
+    callback save-settings(int, int);
+    callback preview-theme(int);
     callback export-copy();
+    callback dark-changed(bool); // para la barra de título de Windows
 }

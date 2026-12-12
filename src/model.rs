@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use chrono::NaiveDate;
 use secrecy::{SecretSlice, SecretString};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -96,6 +97,33 @@ pub struct LoginInput {
     pub notes: String,
 }
 
+/// Códigos de respaldo de una cuenta (los que se dan al activar la verificación en dos pasos).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+#[serde(rename_all = "camelCase")]
+pub struct CodesInput {
+    pub title: String,
+    pub account: String,
+    /// Un código por elemento, en el orden en que los dio el servicio.
+    pub codes: Vec<String>,
+    /// Códigos ya gastados. Al guardar se quedan solo los que siguen en `codes`.
+    pub used: Vec<String>,
+    pub notes: String,
+}
+
+/// Clave de una API: el secreto y, si lo hay, su identificador público.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiKeyInput {
+    pub title: String,
+    /// ID de cliente, clave pública o usuario. Opcional.
+    pub key_id: String,
+    pub secret: String,
+    pub url: String,
+    #[zeroize(skip)]
+    pub expires: Option<NaiveDate>,
+    pub notes: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandInput {
@@ -107,21 +135,62 @@ pub struct CommandInput {
     pub description: String,
 }
 
+/// Texto libre protegido: el PIN de la tarjeta, la clave del wifi, una licencia...
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteInput {
+    pub title: String,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum EntryInput {
     Login(LoginInput),
+    Codes(CodesInput),
+    ApiKey(ApiKeyInput),
     Command(CommandInput),
+    Note(NoteInput),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+impl EntryInput {
+    pub fn kind(&self) -> EntryKind {
+        match self {
+            EntryInput::Login(_) => EntryKind::Login,
+            EntryInput::Codes(_) => EntryKind::Codes,
+            EntryInput::ApiKey(_) => EntryKind::ApiKey,
+            EntryInput::Command(_) => EntryKind::Command,
+            EntryInput::Note(_) => EntryKind::Note,
+        }
+    }
+
+    pub fn title(&self) -> &str {
+        match self {
+            EntryInput::Login(l) => &l.site,
+            EntryInput::Codes(c) => &c.title,
+            EntryInput::ApiKey(a) => &a.title,
+            EntryInput::Command(c) => &c.title,
+            EntryInput::Note(n) => &n.title,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum EntryKind {
     Login,
+    Codes,
+    ApiKey,
     Command,
+    Note,
 }
 
-/// Lo que ve la lista: nunca incluye la contraseña ni el texto del comando.
+impl EntryKind {
+    pub const ALL: [EntryKind; 5] =
+        [EntryKind::Login, EntryKind::Codes, EntryKind::ApiKey, EntryKind::Command, EntryKind::Note];
+}
+
+/// Lo que ve la lista: nunca incluye contraseñas, códigos, claves ni el texto de comandos o notas.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EntrySummary {
@@ -131,4 +200,9 @@ pub struct EntrySummary {
     pub subtitle: String,
     pub tags: Vec<String>,
     pub interpreter: Option<Interpreter>,
+    pub favorite: bool,
+    /// Códigos de respaldo: (sin usar, total).
+    pub codes_left: Option<(usize, usize)>,
+    /// Claves API: fecha de caducidad.
+    pub expires: Option<NaiveDate>,
 }

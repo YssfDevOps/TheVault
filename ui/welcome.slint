@@ -1,64 +1,88 @@
 import { Theme } from "theme.slint";
 import { State } from "state.slint";
-import { Btn } from "widgets.slint";
+import { Btn, Notice } from "widgets.slint";
 
 // Primera pantalla: crear la bóveda, abrir una existente o recuperar su clave.
 export component Welcome inherits Rectangle {
-    background: Theme.door;
+    background: Theme.page;
 
-    VerticalLayout {
-        alignment: center;
-        HorizontalLayout {
-            alignment: center;
+    HorizontalLayout {
+        // Marca: el dial sobre el verde esmalte.
+        Rectangle {
+            width: max(360px, root.width * 0.42);
+            background: #1D6A55;
             VerticalLayout {
-                width: 380px;
-                spacing: 14px;
-                HorizontalLayout {
-                    alignment: start;
-                    Image { source: @image-url("../assets/icon.svg"); width: 104px; height: 104px; }
+                padding: 48px;
+                alignment: space-between;
+                Image { source: @image-url("../assets/icon.svg"); width: 72px; height: 72px; }
+                VerticalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: "The Vault";
+                        font-family: Theme.display;
+                        font-size: 44px;
+                        font-weight: 600;
+                        color: #FFFFFF;
+                    }
+                    Text {
+                        text: "Contraseñas, códigos de respaldo, claves API, comandos y notas. Cifrado en tu PC, sin cuentas ni nube.";
+                        wrap: word-wrap;
+                        color: #FFFFFF.with-alpha(0.78);
+                        font-size: 16px;
+                    }
                 }
-                Rectangle { height: 6px; }
                 Text {
-                    text: State.missing-key ? "Falta la clave" : "The Vault";
-                    font-size: 34px;
-                    font-weight: 700;
-                    color: Theme.door-text;
-                }
-                Text {
-                    text: State.missing-key
-                        ? "Este PC no tiene la clave de " + State.vault-name + ". Elige el archivo .keyx que se guardó con la copia."
-                        : "Tus contraseñas y comandos, cifrados en este PC. Se abre sola cada vez que la inicias.";
+                    text: "Formato KeePass (KDBX 4): también se abre con KeePassXC.";
                     wrap: word-wrap;
-                    color: Theme.door-muted;
-                    font-size: 14.5px;
+                    color: #FFFFFF.with-alpha(0.55);
+                    font-size: Theme.t-small;
                 }
-                if State.welcome-error != "": Rectangle {
-                    border-radius: Theme.r-sm;
-                    background: #4A2620;
-                    HorizontalLayout {
-                        padding: 10px;
-                        Text { text: State.welcome-error; wrap: word-wrap; color: #F3C8BD; font-size: 13.5px; }
+            }
+        }
+
+        // Acciones
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                VerticalLayout {
+                    width: 380px;
+                    spacing: 12px;
+                    Text {
+                        text: State.missing-key ? "Falta la clave de la bóveda" : "Crea o abre tu bóveda";
+                        font-family: Theme.display;
+                        font-size: Theme.t-display;
+                        font-weight: 600;
+                        color: Theme.ink;
                     }
-                }
-                Rectangle { height: 8px; }
-                Btn {
-                    kind: "primary";
-                    height: 42px;
-                    enabled: !State.busy;
-                    text: State.missing-key ? "Elegir archivo clave" : "Crear bóveda";
-                    icon: State.missing-key ? @image-url("icons/key.svg") : @image-url("icons/plus.svg");
-                    clicked => {
-                        if (State.missing-key) { State.choose-key(); } else { State.create-vault(); }
+                    Text {
+                        text: State.missing-key
+                            ? "Este PC no tiene la clave de " + State.vault-name + ". Elige el archivo .keyx que guardaste con la copia."
+                            : "Crea una bóveda nueva o abre una que ya tengas. Después se abrirá sola cada vez que inicies la app.";
+                        wrap: word-wrap;
+                        color: Theme.ink-2;
+                        font-size: Theme.t-body;
                     }
-                }
-                Btn {
-                    kind: "door";
-                    height: 42px;
-                    enabled: !State.busy;
-                    text: State.missing-key ? "Crear una bóveda nueva" : "Abrir una bóveda";
-                    icon: State.missing-key ? @image-url("icons/plus.svg") : @image-url("icons/folder.svg");
-                    clicked => {
-                        if (State.missing-key) { State.create-vault(); } else { State.open-vault(); }
+                    if State.welcome-error != "": Notice { text: State.welcome-error; }
+                    Rectangle { height: 8px; }
+                    Btn {
+                        kind: "primary";
+                        height: 44px;
+                        enabled: !State.busy;
+                        text: State.missing-key ? "Elegir archivo clave" : "Crear bóveda";
+                        icon: State.missing-key ? @image-url("icons/key.svg") : @image-url("icons/plus.svg");
+                        clicked => {
+                            if (State.missing-key) { State.choose-key(); } else { State.create-vault(); }
+                        }
+                    }
+                    Btn {
+                        height: 44px;
+                        enabled: !State.busy;
+                        text: State.missing-key ? "Crear una bóveda nueva" : "Abrir una bóveda";
+                        icon: State.missing-key ? @image-url("icons/plus.svg") : @image-url("icons/folder.svg");
+                        clicked => {
+                            if (State.missing-key) { State.create-vault(); } else { State.open-vault(); }
+                        }
                     }
                 }
             }
