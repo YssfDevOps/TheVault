@@ -24,11 +24,24 @@ pub struct Settings {
     pub theme: Theme,
     /// Últimas opciones del generador, para no tener que elegirlas cada vez.
     pub generator: GeneratorOptions,
+    /// Acceso directo en el menú Inicio (y así en la búsqueda de Windows).
+    pub start_menu: bool,
 }
+
+/// Segundos que un secreto copiado se queda en el portapapeles, si no se cambia.
+pub const CLIPBOARD_DEFAULT: u16 = 60;
+/// El valor por defecto hasta la 2.0: se pasa al nuevo, porque se quedaba corto.
+const CLIPBOARD_OLD_DEFAULT: u16 = 20;
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { vault_path: None, clipboard_seconds: 20, theme: Theme::System, generator: GeneratorOptions::default() }
+        Self {
+            vault_path: None,
+            clipboard_seconds: CLIPBOARD_DEFAULT,
+            theme: Theme::System,
+            generator: GeneratorOptions::default(),
+            start_menu: true,
+        }
     }
 }
 
@@ -47,6 +60,12 @@ impl Settings {
             .ok()
             .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
             .filter(|s| s.validate().is_ok())
+            .map(|mut s| {
+                if s.clipboard_seconds == CLIPBOARD_OLD_DEFAULT {
+                    s.clipboard_seconds = CLIPBOARD_DEFAULT;
+                }
+                s
+            })
             .unwrap_or_default()
     }
 
@@ -60,11 +79,11 @@ impl Settings {
         Ok(())
     }
 
-    /// Comprueba los rangos: portapapeles de 5 a 120 s.
+    /// Comprueba los rangos: portapapeles de 5 s a 5 min.
     pub fn validate(&self) -> Result<(), VaultError> {
-        if !(5..=120).contains(&self.clipboard_seconds) {
+        if !(5..=300).contains(&self.clipboard_seconds) {
             return Err(VaultError::Invalid(
-                "El borrado del portapapeles debe estar entre 5 y 120 segundos".into(),
+                "El borrado del portapapeles debe estar entre 5 segundos y 5 minutos".into(),
             ));
         }
         Ok(())
@@ -139,6 +158,7 @@ mod tests {
             clipboard_seconds: 45,
             theme: Theme::Dark,
             generator: GeneratorOptions { words: 6, separator: '.', ..Default::default() },
+            start_menu: false,
         };
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path), s);
@@ -161,7 +181,7 @@ mod tests {
         assert!(ok.validate().is_ok());
         for bad in [
             Settings { clipboard_seconds: 4, ..Settings::default() },
-            Settings { clipboard_seconds: 121, ..Settings::default() },
+            Settings { clipboard_seconds: 301, ..Settings::default() },
         ] {
             assert!(matches!(bad.validate(), Err(VaultError::Invalid(_))), "{bad:?}");
         }
@@ -178,6 +198,17 @@ mod tests {
     }
 
     #[test]
+    fn old_default_of_20_seconds_becomes_one_minute() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        assert_eq!(Settings::default().clipboard_seconds, 60);
+        std::fs::write(&path, r#"{"clipboardSeconds":20}"#).unwrap();
+        assert_eq!(Settings::load(&path).clipboard_seconds, 60);
+        std::fs::write(&path, r#"{"clipboardSeconds":300}"#).unwrap();
+        assert_eq!(Settings::load(&path).clipboard_seconds, 300);
+    }
+
+    #[test]
     fn settings_json_has_no_secrets() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
@@ -185,6 +216,6 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let mut keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["clipboardSeconds", "generator", "theme", "vaultPath"]);
+        assert_eq!(keys, ["clipboardSeconds", "generator", "startMenu", "theme", "vaultPath"]);
     }
 }

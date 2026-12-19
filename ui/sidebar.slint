@@ -8,10 +8,12 @@ component NavItem inherits Rectangle {
     in property <image> icon;
     in property <int> count: -1;
     in property <bool> active;
+    in property <bool> compact; // solo el icono
     callback clicked;
     height: 36px;
     border-radius: Theme.r-sm;
-    background: root.active ? Theme.selected : touch.has-hover ? Theme.hover : transparent;
+    background: root.active ? Theme.selected : touch.has-hover ? Theme.hover : Theme.hover.transparentize(1);
+    animate background { duration: 120ms; easing: ease-out; }
     border-width: root.active && !Theme.dark ? 1px : 0px;
     border-color: Theme.line;
     drop-shadow-blur: root.active && !Theme.dark ? 2px : 0px;
@@ -23,14 +25,15 @@ component NavItem inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: root.compact ? 0px : 10px;
+        padding-right: root.compact ? 0px : 10px;
         spacing: 10px;
+        alignment: root.compact ? center : stretch;
         VerticalLayout {
             alignment: center;
             Image { source: root.icon; width: 17px; height: 17px; colorize: root.active ? Theme.accent : Theme.ink-2; }
         }
-        Text {
+        if !root.compact: Text {
             text: root.text;
             color: root.active ? Theme.ink : Theme.ink-2;
             font-size: Theme.t-body;
@@ -39,7 +42,7 @@ component NavItem inherits Rectangle {
             horizontal-stretch: 1;
             overflow: elide;
         }
-        if root.count >= 0: Text {
+        if root.count >= 0 && !root.compact: Text {
             text: root.count;
             color: Theme.ink-3;
             font-size: Theme.t-caption;
@@ -48,23 +51,97 @@ component NavItem inherits Rectangle {
     }
 }
 
+// Secreto en el portapapeles: cuánto falta para borrarlo, con opción de borrarlo ya.
+// La cuenta es solo visual; el borrado real lo programa Rust.
+component ClipStatus inherits Rectangle {
+    in property <bool> compact;
+    property <int> left: State.clip-left;
+    property <int> secs: Math.mod(root.left, 60);
+    property <string> clock: Math.floor(root.left / 60) + ":" + (root.secs < 10 ? "0" : "") + root.secs;
+    height: root.compact ? 44px : 52px;
+    border-radius: Theme.r-md;
+    background: Theme.raised;
+    border-width: 1px;
+    border-color: Theme.line;
+    accessible-role: text;
+    accessible-label: "Secreto en el portapapeles. Se borra en " + root.left + " segundos";
+    Timer {
+        interval: 1s;
+        running: State.clip-left > 0;
+        triggered => { State.clip-left = max(0, State.clip-left - 1); }
+    }
+    // Compacto: el reloj y la cuenta; un clic lo borra ya.
+    if root.compact: TouchArea {
+        mouse-cursor: pointer;
+        clicked => { State.clear-clipboard(); }
+    }
+    if root.compact: VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        HorizontalLayout {
+            alignment: center;
+            Image { source: @image-url("icons/clock.svg"); colorize: Theme.accent; width: 14px; height: 14px; }
+        }
+        Text { text: root.clock; color: Theme.ink; font-size: 11px; font-weight: 600; horizontal-alignment: center; }
+    }
+    if !root.compact: HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 5px;
+        spacing: 9px;
+        VerticalLayout {
+            alignment: center;
+            Image { source: @image-url("icons/clock.svg"); colorize: Theme.accent; width: 16px; height: 16px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 5px;
+            horizontal-stretch: 1;
+            Text {
+                text: "Se borra en " + root.clock;
+                color: Theme.ink;
+                font-size: Theme.t-small;
+                font-weight: 600;
+            }
+            Rectangle {
+                height: 3px;
+                border-radius: 1.5px;
+                background: Theme.line;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * (State.clip-total > 0 ? root.left / State.clip-total : 0);
+                    border-radius: 1.5px;
+                    background: Theme.accent;
+                    animate width { duration: 1s; }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconBtn { height: 30px; label: "Borrar el portapapeles ya"; icon: @image-url("icons/close.svg"); clicked => { State.clear-clipboard(); } }
+        }
+    }
+}
+
 // Columna izquierda: marca, "Nuevo", categorías y herramientas.
 export component Rail inherits Rectangle {
+    // Con la ventana estrecha se queda en una columna de iconos.
+    in property <bool> compact;
     background: Theme.rail;
     VerticalLayout {
-        padding: 12px;
+        padding: root.compact ? 10px : 12px;
         padding-top: 16px;
         spacing: 2px;
 
         HorizontalLayout {
-            padding-left: 6px;
+            padding-left: root.compact ? 0px : 6px;
             padding-bottom: 14px;
             spacing: 10px;
+            alignment: root.compact ? center : stretch;
             VerticalLayout {
                 alignment: center;
                 Image { source: @image-url("../assets/icon.svg"); width: 26px; height: 26px; }
             }
-            Text {
+            if !root.compact: Text {
                 text: "The Vault";
                 color: Theme.ink;
                 font-family: Theme.display;
@@ -76,17 +153,19 @@ export component Rail inherits Rectangle {
 
         Btn {
             kind: "primary";
-            text: "Nuevo";
+            text: root.compact ? "" : "Nuevo";
+            accessible-label: "Nuevo";
             icon: @image-url("icons/plus.svg");
             horizontal-stretch: 1;
             clicked => { State.show-new-menu = true; }
         }
         Rectangle { height: 12px; }
 
-        NavItem { text: "Todo"; icon: @image-url("icons/all.svg"); count: State.count-all; active: State.filter == 0; clicked => { State.set-filter(0); } }
-        NavItem { text: "Favoritos"; icon: @image-url("icons/star.svg"); count: State.count-favorites; active: State.filter == 1; clicked => { State.set-filter(1); } }
+        NavItem { compact: root.compact; text: "Todo"; icon: @image-url("icons/all.svg"); count: State.count-all; active: State.filter == 0; clicked => { State.set-filter(0); } }
+        NavItem { compact: root.compact; text: "Favoritos"; icon: @image-url("icons/star.svg"); count: State.count-favorites; active: State.filter == 1; clicked => { State.set-filter(1); } }
         Rectangle { height: 10px; }
         for kind in 5: NavItem {
+            compact: root.compact;
             text: Kinds.plural[kind];
             icon: Kinds.icons[kind];
             count: State.counts[kind];
@@ -96,8 +175,11 @@ export component Rail inherits Rectangle {
 
         Rectangle { vertical-stretch: 1; }
 
-        NavItem { text: "Generador"; icon: @image-url("icons/dice.svg"); clicked => { State.open-generator(false); } }
-        NavItem { text: "Ajustes"; icon: @image-url("icons/settings.svg"); clicked => { State.open-settings(); } }
+        if State.clip-left > 0: ClipStatus { compact: root.compact; }
+        if State.clip-left > 0: Rectangle { height: 8px; }
+
+        NavItem { compact: root.compact; text: "Generador"; icon: @image-url("icons/dice.svg"); clicked => { State.open-generator(false); } }
+        NavItem { compact: root.compact; text: "Ajustes"; icon: @image-url("icons/settings.svg"); clicked => { State.open-settings(); } }
     }
 }
 
@@ -166,10 +248,15 @@ component SearchBox inherits Rectangle {
 component EntryRow inherits Rectangle {
     in property <Row> entry;
     property <bool> selected: State.selected == root.entry.id;
-    property <bool> show-copy: (touch.has-hover || root.selected) && root.entry.kind != 1;
+    property <bool> copied: State.flash == "row:" + root.entry.id;
+    // El botón de copiar siempre existe (solo cambia su opacidad): así, al pasar el ratón
+    // por encima, la fila no pierde el hover ni el botón parpadea.
+    property <bool> hover: touch.has-hover || copy.hovered;
+    property <bool> show-copy: root.hover || root.selected || root.copied;
     height: 62px;
     border-radius: Theme.r-md;
-    background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.hover : transparent;
+    background: root.selected ? Theme.accent-soft : root.hover ? Theme.hover : Theme.hover.transparentize(1);
+    animate background { duration: 120ms; easing: ease-out; }
     accessible-role: list-item;
     accessible-label: root.entry.title;
     accessible-description: Kinds.names[root.entry.kind];
@@ -216,20 +303,24 @@ component EntryRow inherits Rectangle {
                     overflow: elide;
                     horizontal-stretch: 1;
                 }
-                if root.entry.badge != "" && !root.show-copy: Text {
+                if root.entry.badge != "": Text {
                     text: root.entry.badge;
                     color: root.entry.badge-level == 2 ? Theme.danger : root.entry.badge-level == 1 ? Theme.warn : Theme.ink-3;
                     font-size: Theme.t-caption;
                     font-weight: root.entry.badge-level > 0 ? 600 : 400;
+                    horizontal-alignment: right;
                 }
             }
         }
-        if root.show-copy: VerticalLayout {
+        VerticalLayout {
             alignment: center;
-            IconBtn {
+            copy := IconBtn {
                 height: 32px;
-                label: "Copiar " + root.entry.title;
-                icon: @image-url("icons/copy.svg");
+                label: (root.entry.kind == 1 ? "Copiar el siguiente código de " : "Copiar ") + root.entry.title;
+                icon: root.entry.kind == 1 ? @image-url("icons/next.svg") : @image-url("icons/copy.svg");
+                done: root.copied;
+                opacity: root.show-copy ? 1 : 0;
+                animate opacity { duration: 120ms; }
                 clicked => { State.quick-copy(root.entry); }
             }
         }

@@ -188,9 +188,10 @@ impl Core {
 
     /// Texto a copiar de una entrada: `password`, `username`, `command`, `secret`, `key_id`,
     /// `note` o `url`.
+    /// Un dato vacío es un error: copiar «nada» borraría el portapapeles sin avisar.
     pub fn copy_text(&mut self, id: Uuid, what: &str) -> Result<String, VaultError> {
         let wrong = || VaultError::Invalid("Esa entrada no tiene ese dato".into());
-        Ok(match (self.get(id)?, what) {
+        let text = match (self.get(id)?, what) {
             (EntryInput::Login(l), "password") => l.password.clone(),
             (EntryInput::Login(l), "username") => l.username.clone(),
             (EntryInput::Login(l), "url") => l.url.clone(),
@@ -201,7 +202,19 @@ impl Core {
             (EntryInput::Command(c), "command") => c.command.clone(),
             (EntryInput::Note(n), "note") => n.text.clone(),
             _ => return Err(wrong()),
-        })
+        };
+        if text.trim().is_empty() {
+            let name = match what {
+                "password" => "contraseña",
+                "username" => "usuario",
+                "url" => "dirección",
+                "key_id" => "ID",
+                "note" => "texto",
+                _ => "ese dato",
+            };
+            return Err(VaultError::Invalid(format!("Esta entrada no tiene {name}")));
+        }
+        Ok(text)
     }
 
     /// El código número `index` de una entrada de códigos de respaldo.
@@ -512,13 +525,31 @@ mod tests {
     }
 
     #[test]
+    fn copying_an_empty_field_is_an_error() {
+        let mut e = env().created();
+        let id = e.core.add(EntryInput::Login(LoginInput {
+            site: "x".into(),
+            url: String::new(),
+            username: String::new(),
+            password: String::new(),
+            notes: String::new(),
+        })).unwrap();
+        for (what, msg) in [("password", "contraseña"), ("username", "usuario"), ("url", "dirección")] {
+            match e.core.copy_text(id, what) {
+                Err(VaultError::Invalid(m)) => assert!(m.ends_with(msg), "{m}"),
+                other => panic!("{what}: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
     fn tick_clears_clipboard_after_configured_seconds() {
         let mut e = env().created();
         let t0 = Instant::now();
         e.core.password_copied(5, t0);
-        assert_eq!(e.core.tick(t0 + Duration::from_secs(19)), None);
-        assert_eq!(e.core.tick(t0 + Duration::from_secs(20)), Some(5));
-        assert_eq!(e.core.tick(t0 + Duration::from_secs(21)), None);
+        assert_eq!(e.core.tick(t0 + Duration::from_secs(59)), None);
+        assert_eq!(e.core.tick(t0 + Duration::from_secs(60)), Some(5));
+        assert_eq!(e.core.tick(t0 + Duration::from_secs(61)), None);
 
         let s = Settings { clipboard_seconds: 5, ..e.core.settings() };
         e.core.set_settings(s.clone()).unwrap();

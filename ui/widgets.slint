@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { GlyphLine } from "state.slint";
 
@@ -13,18 +14,24 @@ component FocusRing inherits Rectangle {
 }
 
 // Botón. kind: primary, secondary, ghost, danger, danger-fill.
+// done: acaba de copiar; enseña una marca y «Copiado» un momento.
 export component Btn inherits Rectangle {
     in property <string> text;
     in property <image> icon;
     in property <string> kind: "secondary";
     in property <bool> enabled: true;
     in property <bool> small;
+    in property <bool> done;
+    in property <string> done-text: "Copiado";
     in property <color> icon-color: transparent; // color propio del icono (p. ej. la estrella)
+    out property <bool> hovered: touch.has-hover;
     callback clicked;
 
     property <bool> hover: touch.has-hover && root.enabled;
+    property <bool> primary: root.kind == "primary";
     property <color> fg: !root.enabled ? Theme.ink-3
-        : root.kind == "primary" ? Theme.accent-ink
+        : root.done && !root.primary ? Theme.ok
+        : root.primary ? Theme.accent-ink
         : root.kind == "danger" ? Theme.danger
         : root.kind == "danger-fill" ? #FFFFFF
         : root.kind == "ghost" ? (root.hover ? Theme.ink : Theme.ink-2)
@@ -33,17 +40,18 @@ export component Btn inherits Rectangle {
     height: root.small ? 30px : 36px;
     horizontal-stretch: 0;
     border-radius: Theme.r-sm;
-    background: root.kind == "primary" ? (!root.enabled ? Theme.accent.with-alpha(0.4) : touch.pressed ? Theme.accent.darker(0.15) : root.hover ? Theme.accent-hover : Theme.accent)
+    background: root.primary ? (!root.enabled ? Theme.accent.with-alpha(0.4) : touch.pressed ? Theme.accent.darker(0.15) : root.hover ? Theme.accent-hover : Theme.accent)
         : root.kind == "danger-fill" ? (root.hover ? Theme.danger.darker(0.1) : Theme.danger)
+        : root.done ? Theme.ok-soft
         : root.kind == "secondary" ? (touch.pressed ? Theme.pressed : root.hover ? Theme.hover : Theme.raised)
         : root.kind == "danger" ? (root.hover ? Theme.danger-soft : transparent)
         : (touch.pressed ? Theme.pressed : root.hover ? Theme.hover : transparent);
     border-width: root.kind == "secondary" ? 1px : 0px;
-    border-color: Theme.line-strong;
-    animate background { duration: 90ms; }
+    border-color: root.done ? Theme.ok.with-alpha(0.35) : Theme.line-strong;
+    animate background, border-color { duration: 140ms; easing: ease-out; }
 
     accessible-role: button;
-    accessible-label: root.text;
+    accessible-label: root.done && root.text != "" ? root.done-text : root.text;
     accessible-enabled: root.enabled;
     accessible-action-default => { if (root.enabled) { root.clicked(); } }
 
@@ -71,14 +79,21 @@ export component Btn inherits Rectangle {
         alignment: center;
         if root.icon.width > 0: VerticalLayout {
             alignment: center;
-            Image { source: root.icon; colorize: root.icon-color.alpha > 0 ? root.icon-color : root.fg; width: 16px; height: 16px; }
+            Image {
+                source: root.done ? @image-url("icons/check.svg") : root.icon;
+                colorize: root.icon-color.alpha > 0 && !root.done ? root.icon-color : root.fg;
+                width: 16px;
+                height: 16px;
+                animate colorize { duration: 140ms; }
+            }
         }
         if root.text != "": Text {
-            text: root.text;
+            text: root.done ? root.done-text : root.text;
             color: root.fg;
             vertical-alignment: center;
             font-size: root.small ? Theme.t-small : Theme.t-body;
-            font-weight: root.kind == "primary" || root.kind == "danger-fill" ? 600 : 500;
+            font-weight: root.primary || root.kind == "danger-fill" ? 600 : 500;
+            animate color { duration: 140ms; }
         }
     }
 
@@ -121,6 +136,8 @@ export component Field inherits VerticalLayout {
         background: Theme.field;
         border-width: input.has-focus ? 2px : 1px;
         border-color: root.invalid ? Theme.danger : input.has-focus ? Theme.accent : Theme.line-strong;
+        animate border-color { duration: 120ms; }
+        clip: true;
 
         HorizontalLayout {
             padding-left: 12px;
@@ -181,6 +198,7 @@ export component Area inherits VerticalLayout {
         background: Theme.field;
         border-width: input.has-focus ? 2px : 1px;
         border-color: input.has-focus ? Theme.accent : Theme.line-strong;
+        animate border-color { duration: 120ms; }
         TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
         VerticalLayout {
             padding: 11px;
@@ -378,16 +396,28 @@ export component Segmented inherits Rectangle {
     border-width: 1px;
     border-color: Theme.line;
     accessible-role: tab-list;
+    property <length> item-width: (root.width - 6px - 2px * (root.options.length - 1)) / max(1, root.options.length);
+    // Indicador de la opción elegida.
+    Rectangle {
+        x: 3px + root.value * (root.item-width + 2px);
+        y: 3px;
+        width: root.item-width;
+        height: parent.height - 6px;
+        border-radius: Theme.r-sm - 2px;
+        background: Theme.raised;
+        drop-shadow-blur: 3px;
+        drop-shadow-color: #000000.with-alpha(0.12);
+        drop-shadow-offset-y: 1px;
+        animate x { duration: 180ms; easing: ease-out; }
+    }
     HorizontalLayout {
         padding: 3px;
         spacing: 2px;
         for option[i] in root.options: Rectangle {
-            horizontal-stretch: 1;
+            width: root.item-width;
             border-radius: Theme.r-sm - 2px;
-            background: root.value == i ? Theme.raised : touch.has-hover ? Theme.hover : transparent;
-            drop-shadow-blur: root.value == i ? 3px : 0px;
-            drop-shadow-color: #000000.with-alpha(0.12);
-            drop-shadow-offset-y: 1px;
+            background: root.value != i && touch.has-hover ? Theme.hover : Theme.hover.transparentize(1);
+            animate background { duration: 120ms; }
             accessible-role: tab;
             accessible-label: option;
             accessible-item-selected: root.value == i;
@@ -483,7 +513,12 @@ export component Overlay inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
     callback close();
+    // Se abre al primer fotograma: un cambio dentro de init no se anima.
+    property <bool> shown;
+    Timer { interval: 1ms; running: !root.shown; triggered => { root.shown = true; } }
     background: Theme.scrim;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: 140ms; easing: ease-out; }
 
     TouchArea { clicked => { root.close(); } }
     FocusScope {
@@ -493,9 +528,12 @@ export component Overlay inherits Rectangle {
         }
         Rectangle {
             x: (root.width - self.width) / 2;
-            y: max(16px, (root.height - self.height) / 2);
+            y: max(16px, (root.height - self.height) / 2) + (root.shown ? 0px : 12px);
+            animate y { duration: 200ms; easing: ease-out; }
             width: min(root.dialog-width, root.width - 32px);
-            height: content.preferred-height;
+            // Nunca más alto que la ventana: si no cabe, el contenido se desplaza.
+            height: min(content.preferred-height, root.height - 32px);
+            clip: true;
             background: Theme.raised;
             border-radius: Theme.r-lg;
             border-width: Theme.dark ? 1px : 0px;
@@ -506,7 +544,13 @@ export component Overlay inherits Rectangle {
             accessible-role: groupbox;
             accessible-label: root.title;
             TouchArea { } // los clics dentro no cierran
-            content := VerticalLayout {
+            ScrollView {
+              width: parent.width;
+              height: parent.height;
+              content-width: self.visible-width;
+              content-height: content.preferred-height;
+              content := VerticalLayout {
+                width: parent.width;
                 padding: 24px;
                 padding-top: 20px;
                 spacing: 18px;
@@ -532,6 +576,7 @@ export component Overlay inherits Rectangle {
                     }
                 }
                 @children
+              }
             }
         }
     }

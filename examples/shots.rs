@@ -83,7 +83,7 @@ fn detail(kind: i32, title: &str) -> Detail {
         tint: 1,
         modified: "Hace 3 días".into(),
         expiry_level: -1,
-        tags: model(Vec::<SharedString>::new()),
+        tags: model(Vec::<TagLine>::new()),
         ..Default::default()
     }
 }
@@ -100,6 +100,7 @@ fn login_detail(s: &State) {
         strength: "Contraseña muy fuerte".into(),
         strength_level: 4,
         reused: 0,
+        has_secret: true,
         ..detail(0, "GitHub")
     });
 }
@@ -135,7 +136,7 @@ fn command_detail(s: &State) {
     s.set_detail(Detail {
         command: "ipconfig /flushdns\nClear-DnsClientCache".into(),
         interpreter: "PowerShell".into(),
-        tags: model(vec![SharedString::from("red"), SharedString::from("windows")]),
+        tags: model(vec![TagLine { tags: model(vec![SharedString::from("red"), SharedString::from("windows")]) }]),
         notes: "Cuando una web no carga tras cambiar el DNS del router.".into(),
         ..detail(3, "Vaciar la caché DNS")
     });
@@ -172,7 +173,8 @@ fn main() {
         ("03-codigos", Box::new(|s: &State| { base(s); codes_detail(s); s.set_filter(3); })),
         ("04-api", Box::new(|s: &State| {
             base(s); api_detail(s);
-            s.set_toast("Clave copiada".into()); s.set_toast_seconds(17);
+            s.set_toast("Clave copiada. Se borrará del portapapeles en 1 min".into());
+            s.set_clip_total(60); s.set_clip_left(47); s.set_flash("secret".into());
         })),
         ("05-comando", Box::new(|s: &State| { base(s); command_detail(s); s.set_toast("Comando copiado".into()); })),
         ("06-sin-seleccion", Box::new(|s: &State| { base(s); })),
@@ -192,8 +194,8 @@ fn main() {
         ("11-generador-palabras", Box::new(|s: &State| { base(s); login_detail(s); s.set_gen_for_form(true); gen(s, 1); })),
         ("12-ajustes", Box::new(|s: &State| {
             base(s); login_detail(s);
-            s.set_set_seconds(20); s.set_set_vault_path(r"C:\Users\yo\Documents\boveda.kdbx".into());
-            s.set_version("2.0.0".into());
+            s.set_set_seconds(60); s.set_set_start_menu(true); s.set_set_vault_path(r"C:\Users\yo\Documents\boveda.kdbx".into());
+            s.set_version(env!("CARGO_PKG_VERSION").into());
             s.set_show_settings(true);
         })),
         ("13-nuevo", Box::new(|s: &State| { base(s); login_detail(s); s.set_show_new_menu(true); })),
@@ -207,7 +209,12 @@ fn main() {
         setup(&ui.global::<State>());
         ui.show().unwrap();
         window.set_size(PhysicalSize::new(W, H));
-        slint::platform::update_timers_and_animations();
+        // Deja terminar las animaciones de entrada (diálogos, avisos).
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(400);
+        while std::time::Instant::now() < end {
+            slint::platform::update_timers_and_animations();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         let mut buf = vec![PremultipliedRgbaColor::default(); (W * H) as usize];
         window.request_redraw();
         window.draw_if_needed(|r| { r.render(&mut buf, W as usize); });

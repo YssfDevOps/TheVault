@@ -8,11 +8,12 @@ use std::{
 };
 
 use chrono::NaiveDate;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use the_vault::{
     clipboard,
     core::Core,
     generator::{self, GeneratorOptions, Mode},
+    startmenu,
     model::{
         ApiKeyInput, CodesInput, CommandInput, EntryInput, EntryKind, EntrySummary, LoginInput, NoteInput,
         VaultError,
@@ -23,46 +24,41 @@ use the_vault::{
 use uuid::Uuid;
 use zeroize::Zeroize;
 
-use crate::{AppWindow, CodeItem, Detail, FormData, GenOptions, Glyph, GlyphLine, Row, State, Theme};
+use crate::{AppWindow, CodeItem, Detail, FormData, GenOptions, Glyph, GlyphLine, Row, State, TagLine, Theme};
 
 const PLATES: usize = 7;
 const TOAST_FOR: Duration = Duration::from_millis(2600);
+/// Cuánto dura la marca de «Copiado» en el botón.
+const FLASH_FOR: Duration = Duration::from_millis(1600);
 /// Caracteres por línea de un secreto a la vista (fuente monoespaciada).
 const DETAIL_LINE: usize = 36;
 const GENERATOR_LINE: usize = 32;
+/// Ancho para repartir las etiquetas de un comando (el del detalle con la ventana al mínimo).
+const TAGS_WIDTH: f32 = 420.0;
 
-struct Ctl {
-    core: Core,
+pub(crate) struct Ctl {
+    pub(crate) core: Core,
     filter: i32,
     /// Entradas visibles, en el orden de la lista (para moverse con las flechas).
     visible: Vec<Uuid>,
     selected: Option<Uuid>,
     selected_kind: Option<EntryKind>,
     editing: Option<Uuid>,
+    /// Modelos de la lista y de los códigos. Se actualizan fila a fila: si se cambiaran
+    /// enteros, Slint recrearía las filas y se perdería el hover.
+    rows: Rc<VecModel<Row>>,
+    codes: Rc<VecModel<CodeItem>>,
     clip_timer: Timer,
     toast_timer: Timer,
+    flash_timer: Timer,
     /// Guarda las opciones del generador un momento después del último cambio.
     save_timer: Timer,
 }
 
-type Shared = Rc<RefCell<Ctl>>;
+pub(crate) type Shared = Rc<RefCell<Ctl>>;
 
 pub fn run() -> Result<(), slint::PlatformError> {
-    let ui = AppWindow::new()?;
-    let ctl: Shared = Rc::new(RefCell::new(Ctl {
-        core: Core::new(Settings::default_path()),
-        filter: 0,
-        visible: Vec::new(),
-        selected: None,
-        selected_kind: None,
-        editing: None,
-        clip_timer: Timer::default(),
-        toast_timer: Timer::default(),
-        save_timer: Timer::default(),
-    }));
-
-    wire(&ui, &ctl);
-    start(&ui, &ctl);
+    let (ui, ctl) = build()?;
     ui.show()?;
     title_bar(&ui, ui.global::<Theme>().get_dark());
     slint::run_event_loop()?;
@@ -75,8 +71,43 @@ pub fn run() -> Result<(), slint::PlatformError> {
     Ok(())
 }
 
+/// Crea la ventana con su controlador y abre la bóveda guardada, sin mostrarla todavía.
+/// (Las pruebas de extremo a extremo la usan con una ventana sin pantalla.)
+pub(crate) fn build() -> Result<(AppWindow, Shared), slint::PlatformError> {
+    let ui = AppWindow::new()?;
+    let ctl: Shared = Rc::new(RefCell::new(Ctl {
+        core: Core::new(Settings::default_path()),
+        filter: 0,
+        visible: Vec::new(),
+        selected: None,
+        selected_kind: None,
+        editing: None,
+        rows: Rc::new(VecModel::default()),
+        codes: Rc::new(VecModel::default()),
+        clip_timer: Timer::default(),
+        toast_timer: Timer::default(),
+        flash_timer: Timer::default(),
+        save_timer: Timer::default(),
+    }));
+
+    {
+        let c = ctl.borrow();
+        let s = ui.global::<State>();
+        s.set_rows(c.rows.clone().into());
+        s.set_codes(c.codes.clone().into());
+    }
+    wire(&ui, &ctl);
+    start(&ui, &ctl);
+    Ok((ui, ctl))
+}
+
 fn start(ui: &AppWindow, ctl: &Shared) {
     let settings = ctl.borrow().core.settings();
+    if settings.start_menu {
+        Timer::single_shot(Duration::from_millis(1500), || {
+            let _ = sync_start_menu(true);
+        });
+    }
     ui.global::<Theme>().set_mode(theme_index(settings.theme));
     let s = ui.global::<State>();
     s.set_gen_options(gen_options_to_ui(&settings.generator));
@@ -97,6 +128,20 @@ fn start(ui: &AppWindow, ctl: &Shared) {
             s.set_screen("welcome".into());
         }
     }
+}
+
+/// Pone o quita el acceso directo del menú Inicio. Con un `.exe` recién compilado (en
+/// `target\`) no hace nada: cambia con cada compilación.
+fn sync_start_menu(wanted: bool) -> Result<(), VaultError> {
+    let Some(dir) = startmenu::programs_dir() else { return Ok(()) };
+    if !wanted {
+        return startmenu::remove(&dir);
+    }
+    let exe = std::env::current_exe()?;
+    if startmenu::is_dev_build(&exe) {
+        return Ok(());
+    }
+    startmenu::ensure(&dir, &exe).map(|_| ())
 }
 
 fn theme_index(t: ThemeSetting) -> i32 {
@@ -201,6 +246,19 @@ fn glyph_model(text: &str, per_line: usize) -> ModelRc<GlyphLine> {
     ModelRc::new(VecModel::from(lines))
 }
 
+/// Pone `items` en el modelo tocando solo las filas que cambian.
+fn sync<T: Clone + PartialEq + 'static>(model: &VecModel<T>, items: Vec<T>) {
+    if model.row_count() != items.len() {
+        model.set_vec(items);
+        return;
+    }
+    for (i, item) in items.into_iter().enumerate() {
+        if model.row_data(i).as_ref() != Some(&item) {
+            model.set_row_data(i, item);
+        }
+    }
+}
+
 fn empty<T: Clone + 'static>() -> ModelRc<T> {
     ModelRc::new(VecModel::from(Vec::<T>::new()))
 }
@@ -285,7 +343,7 @@ fn refresh(ui: &AppWindow, ctl: &Shared) {
         .collect();
     let today = today();
     let rows: Vec<Row> = visible.iter().map(|e| row_of(e, today)).collect();
-    s.set_rows(ModelRc::new(VecModel::from(rows)));
+    sync(&ctl.borrow().rows, rows);
 
     let mut c = ctl.borrow_mut();
     c.visible = visible.iter().map(|e| e.id).collect();
@@ -315,7 +373,7 @@ fn clear_detail(ui: &AppWindow, ctl: &Shared) {
     let s = ui.global::<State>();
     s.set_selected(SharedString::new());
     s.set_has_detail(false);
-    s.set_codes(empty());
+    ctl.borrow().codes.set_vec(Vec::new());
     hide_secrets(ui);
 }
 
@@ -358,6 +416,7 @@ fn show_detail(ui: &AppWindow, ctl: &Shared, id: Uuid) {
                 d.strength_level = level;
             }
             d.reused = meta.reused as i32;
+            d.has_secret = !l.password.is_empty();
         }
         EntryInput::Codes(c) => {
             d.username = c.account.as_str().into();
@@ -379,8 +438,15 @@ fn show_detail(ui: &AppWindow, ctl: &Shared, id: Uuid) {
         EntryInput::Command(c) => {
             d.command = c.command.as_str().into();
             d.interpreter = view::interpreter_name(c.interpreter).into();
-            let tags: Vec<SharedString> = c.tags.iter().map(|t| t.as_str().into()).collect();
-            d.tags = ModelRc::new(VecModel::from(tags));
+            // El ancho más estrecho del detalle: así nunca se salen por la derecha.
+            let lines: Vec<TagLine> = view::chip_lines(&c.tags, TAGS_WIDTH)
+                .into_iter()
+                .map(|line| {
+                    let tags: Vec<SharedString> = line.iter().map(|t| t.as_str().into()).collect();
+                    TagLine { tags: ModelRc::new(VecModel::from(tags)) }
+                })
+                .collect();
+            d.tags = ModelRc::new(VecModel::from(lines));
             d.notes = c.description.as_str().into();
         }
         EntryInput::Note(_) => {}
@@ -397,11 +463,11 @@ fn show_detail(ui: &AppWindow, ctl: &Shared, id: Uuid) {
     if !same {
         hide_secrets(ui);
     }
-    fill_codes(ui, &entry, s.get_codes_revealed());
+    fill_codes(ctl, &entry, s.get_codes_revealed());
     s.set_has_detail(true);
 }
 
-fn fill_codes(ui: &AppWindow, entry: &EntryInput, revealed: bool) {
+fn fill_codes(ctl: &Shared, entry: &EntryInput, revealed: bool) {
     let items: Vec<CodeItem> = match entry {
         EntryInput::Codes(c) => c
             .codes
@@ -413,7 +479,7 @@ fn fill_codes(ui: &AppWindow, entry: &EntryInput, revealed: bool) {
             .collect(),
         _ => Vec::new(),
     };
-    ui.global::<State>().set_codes(ModelRc::new(VecModel::from(items)));
+    sync(&ctl.borrow().codes, items);
 }
 
 fn selected(ctl: &Shared) -> Option<Uuid> {
@@ -443,20 +509,27 @@ fn toast(ui: &AppWindow, ctl: &Shared, text: &str, error: bool) {
     let s = ui.global::<State>();
     s.set_toast(text.into());
     s.set_toast_error(error);
-    s.set_toast_seconds(0);
     let weak = ui.as_weak();
     ctl.borrow().toast_timer.start(TimerMode::SingleShot, TOAST_FOR, move || {
         if let Some(ui) = weak.upgrade() {
-            let s = ui.global::<State>();
-            if s.get_toast_seconds() <= 0 {
-                s.set_toast(SharedString::new());
-            }
+            ui.global::<State>().set_toast(SharedString::new());
+        }
+    });
+}
+
+/// Marca el botón que acaba de copiar (`key`) durante un momento.
+fn flash(ui: &AppWindow, ctl: &Shared, key: &str) {
+    ui.global::<State>().set_flash(key.into());
+    let weak = ui.as_weak();
+    ctl.borrow().flash_timer.start(TimerMode::SingleShot, FLASH_FOR, move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<State>().set_flash(SharedString::new());
         }
     });
 }
 
 /// Copia un secreto, lo excluye del historial y programa su borrado.
-fn copy_secret(ui: &AppWindow, ctl: &Shared, mut text: String, what: &str) {
+fn copy_secret(ui: &AppWindow, ctl: &Shared, mut text: String, what: &str, key: &str) {
     let copied = clipboard::copy_secret(&text);
     text.zeroize();
     let seq = match copied {
@@ -466,78 +539,90 @@ fn copy_secret(ui: &AppWindow, ctl: &Shared, mut text: String, what: &str) {
     let secs = {
         let mut c = ctl.borrow_mut();
         c.core.password_copied(seq, Instant::now());
-        c.toast_timer.stop();
         c.core.settings().clipboard_seconds
     };
     let s = ui.global::<State>();
-    s.set_toast(what.into());
-    s.set_toast_error(false);
-    s.set_toast_seconds(secs.into());
+    s.set_clip_total(secs.into());
+    s.set_clip_left(secs.into());
+    flash(ui, ctl, key);
+    toast(ui, ctl, &format!("{what}. Se borrará del portapapeles en {}", view::duration_text(secs)), false);
 
     let (weak, shared) = (ui.as_weak(), ctl.clone());
     // Un poco de margen para que el núcleo ya lo considere vencido.
     let after = Duration::from_secs(secs.into()) + Duration::from_millis(60);
-    ctl.borrow().clip_timer.start(TimerMode::SingleShot, after, move || clear_clipboard(&weak, &shared));
+    ctl.borrow().clip_timer.start(TimerMode::SingleShot, after, move || {
+        if let Some(ui) = weak.upgrade() {
+            clear_clipboard(&ui, &shared, Instant::now());
+        }
+    });
 }
 
-fn clear_clipboard(weak: &Weak<AppWindow>, ctl: &Shared) {
-    let due = ctl.borrow_mut().core.tick(Instant::now());
+/// Borra el secreto copiado si ya toca (o ya mismo, con `now` en el futuro) y sigue ahí.
+fn clear_clipboard(ui: &AppWindow, ctl: &Shared, now: Instant) {
+    let due = ctl.borrow_mut().core.tick(now);
+    ctl.borrow().clip_timer.stop();
+    ui.global::<State>().set_clip_left(0);
     if let Some(seq) = due {
         let _ = clipboard::clear_if_unchanged(seq);
-        if let Some(ui) = weak.upgrade() {
-            toast(&ui, ctl, "Portapapeles borrado", false);
-        }
+        toast(ui, ctl, "Portapapeles borrado", false);
     }
 }
 
-fn copy_plain(ui: &AppWindow, ctl: &Shared, mut text: String, done: &str) {
+fn copy_plain(ui: &AppWindow, ctl: &Shared, mut text: String, done: &str, key: &str) {
     let r = clipboard::copy_command(&text);
     text.zeroize();
     match r {
-        Ok(()) => toast(ui, ctl, done, false),
+        Ok(()) => {
+            flash(ui, ctl, key);
+            toast(ui, ctl, done, false);
+        }
         Err(e) => toast(ui, ctl, &e.to_string(), true),
     }
 }
 
 /// Copia un dato de la entrada: los secretos con borrado automático, el resto tal cual.
-fn copy_field(ui: &AppWindow, ctl: &Shared, id: Uuid, what: &str) {
+/// `key` dice qué botón muestra después la marca de copiado.
+fn copy_field(ui: &AppWindow, ctl: &Shared, id: Uuid, what: &str, key: &str) {
     let text = ctl.borrow_mut().core.copy_text(id, what);
     let text = match text {
         Ok(t) => t,
         Err(e) => return toast(ui, ctl, &e.to_string(), true),
     };
     match what {
-        "password" => copy_secret(ui, ctl, text, "Contraseña copiada"),
-        "secret" => copy_secret(ui, ctl, text, "Clave copiada"),
-        "note" => copy_secret(ui, ctl, text, "Nota copiada"),
-        "username" => copy_plain(ui, ctl, text, "Usuario copiado"),
-        "key_id" => copy_plain(ui, ctl, text, "ID copiado"),
-        "url" => copy_plain(ui, ctl, text, "Dirección copiada"),
-        _ => copy_plain(ui, ctl, text, "Comando copiado"),
+        "password" => copy_secret(ui, ctl, text, "Contraseña copiada", key),
+        "secret" => copy_secret(ui, ctl, text, "Clave copiada", key),
+        "note" => copy_secret(ui, ctl, text, "Nota copiada", key),
+        "username" => copy_plain(ui, ctl, text, "Usuario copiado", key),
+        "key_id" => copy_plain(ui, ctl, text, "ID copiado", key),
+        "url" => copy_plain(ui, ctl, text, "Dirección copiada", key),
+        _ => copy_plain(ui, ctl, text, "Comando copiado", key),
     }
 }
 
 /// Doble clic o botón de copiar en la lista: lo principal de cada tipo.
 fn quick_copy(ui: &AppWindow, ctl: &Shared, id: Uuid, kind: EntryKind) {
+    let key = format!("row:{id}");
     match kind {
-        EntryKind::Login => copy_field(ui, ctl, id, "password"),
-        EntryKind::ApiKey => copy_field(ui, ctl, id, "secret"),
-        EntryKind::Command => copy_field(ui, ctl, id, "command"),
-        EntryKind::Note => copy_field(ui, ctl, id, "note"),
+        EntryKind::Login => copy_field(ui, ctl, id, "password", &key),
+        EntryKind::ApiKey => copy_field(ui, ctl, id, "secret", &key),
+        EntryKind::Command => copy_field(ui, ctl, id, "command", &key),
+        EntryKind::Note => copy_field(ui, ctl, id, "note", &key),
         EntryKind::Codes => {
-            show_detail(ui, ctl, id);
-            use_next_code(ui, ctl, id);
+            if selected(ctl) != Some(id) {
+                show_detail(ui, ctl, id);
+            }
+            use_next_code(ui, ctl, id, &key);
         }
     }
 }
 
-fn use_next_code(ui: &AppWindow, ctl: &Shared, id: Uuid) {
+fn use_next_code(ui: &AppWindow, ctl: &Shared, id: Uuid, key: &str) {
     let code = ctl.borrow_mut().core.use_next_code(id);
     match code {
         Ok(code) => {
             refresh(ui, ctl);
             show_detail(ui, ctl, id);
-            copy_secret(ui, ctl, code, "Código copiado y marcado como usado");
+            copy_secret(ui, ctl, code, "Código copiado y tachado", key);
         }
         Err(e) => toast(ui, ctl, &e.to_string(), true),
     }
@@ -866,21 +951,21 @@ fn wire(ui: &AppWindow, ctl: &Shared) {
         match entry {
             Ok(entry) => {
                 ui.global::<State>().set_codes_revealed(show);
-                fill_codes(ui, &entry, show);
+                fill_codes(ctl, &entry, show);
             }
             Err(e) => toast(ui, ctl, &e.to_string(), true),
         }
     });
     on!(on_copy_field, |ui, ctl, what| {
         if let Some(id) = selected(ctl) {
-            copy_field(ui, ctl, id, &what);
+            copy_field(ui, ctl, id, &what, &what);
         }
     });
     on!(on_copy_code, |ui, ctl, index| {
         let Some(id) = selected(ctl) else { return };
         let code = ctl.borrow_mut().core.code(id, index.max(0) as usize);
         match code {
-            Ok(code) => copy_secret(ui, ctl, code, "Código copiado"),
+            Ok(code) => copy_secret(ui, ctl, code, "Código copiado", &format!("code:{index}")),
             Err(e) => toast(ui, ctl, &e.to_string(), true),
         }
     });
@@ -899,7 +984,7 @@ fn wire(ui: &AppWindow, ctl: &Shared) {
     });
     on!(on_use_next_code, |ui, ctl| {
         if let Some(id) = selected(ctl) {
-            use_next_code(ui, ctl, id);
+            use_next_code(ui, ctl, id, "next");
         }
     });
     on!(on_toggle_favorite, |ui, ctl| {
@@ -988,7 +1073,7 @@ fn wire(ui: &AppWindow, ctl: &Shared) {
     on!(on_copy_generated, |ui, ctl| {
         let pw = ui.global::<State>().get_gen_password().to_string();
         if !pw.is_empty() {
-            copy_secret(ui, ctl, pw, "Contraseña copiada");
+            copy_secret(ui, ctl, pw, "Contraseña copiada", "generated");
         }
     });
     on!(on_use_generated, |ui, _ctl| {
@@ -1006,6 +1091,7 @@ fn wire(ui: &AppWindow, ctl: &Shared) {
         };
         s.set_set_seconds(settings.clipboard_seconds.into());
         s.set_set_theme(theme_index(settings.theme));
+        s.set_set_start_menu(settings.start_menu);
         s.set_set_vault_path(path.map(|p| p.display().to_string()).unwrap_or_default().into());
         s.set_set_info(SharedString::new());
         s.set_set_error(SharedString::new());
@@ -1016,16 +1102,20 @@ fn wire(ui: &AppWindow, ctl: &Shared) {
         let mode = if mode < 0 { theme_index(ctl.borrow().core.settings().theme) } else { mode };
         ui.global::<Theme>().set_mode(mode);
     });
-    on!(on_save_settings, |ui, ctl, secs, theme| {
+    on!(on_save_settings, |ui, ctl, secs, theme, start_menu| {
         let s = ui.global::<State>();
         let settings = Settings {
-            clipboard_seconds: secs.clamp(5, 120) as u16,
+            clipboard_seconds: secs.clamp(5, 300) as u16,
             theme: theme_from(theme),
+            start_menu,
             ..ctl.borrow().core.settings()
         };
         let r = ctl.borrow_mut().core.set_settings(settings);
         match r {
             Ok(()) => {
+                if let Err(e) = sync_start_menu(start_menu) {
+                    return s.set_set_error(e.to_string().into());
+                }
                 ui.global::<Theme>().set_mode(theme);
                 s.set_show_settings(false);
                 toast(ui, ctl, "Ajustes guardados", false);
@@ -1052,6 +1142,10 @@ fn wire(ui: &AppWindow, ctl: &Shared) {
                 s.set_set_error(e.to_string().into());
             }
         }
+    });
+    on!(on_clear_clipboard, |ui, ctl| {
+        // Un instante muy lejano: lo pendiente ya «toca».
+        clear_clipboard(ui, ctl, Instant::now() + Duration::from_secs(86_400));
     });
     on!(on_dark_changed, |ui, _ctl, dark| { title_bar(ui, dark); });
 }

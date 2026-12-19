@@ -197,6 +197,36 @@ pub fn glyph_lines(text: &str, per_line: usize) -> Vec<Vec<(char, i32)>> {
 
 /// Cuánto costaría adivinar una contraseña por fuerza bruta, en palabras.
 /// Supone un equipo dedicado que prueba cien mil millones por segundo (un hash rápido).
+/// Reparte etiquetas en líneas que caben en `width` píxeles (estimando el ancho de cada
+/// una), porque Slint no tiene un layout que salte de línea.
+pub fn chip_lines(tags: &[String], width: f32) -> Vec<Vec<String>> {
+    const CHAR: f32 = 7.0; // 12 px seminegrita
+    const PADDING: f32 = 20.0;
+    const GAP: f32 = 6.0;
+    let mut lines: Vec<Vec<String>> = Vec::new();
+    let mut used = f32::MAX;
+    for tag in tags {
+        let w = PADDING + CHAR * tag.chars().count() as f32;
+        if used + GAP + w > width || lines.is_empty() {
+            lines.push(Vec::new());
+            used = w;
+        } else {
+            used += GAP + w;
+        }
+        lines.last_mut().unwrap().push(tag.clone());
+    }
+    lines
+}
+
+/// Duración corta para avisos: "30 s", "1 min", "1 min 30 s".
+pub fn duration_text(secs: u16) -> String {
+    match (secs / 60, secs % 60) {
+        (0, s) => format!("{s} s"),
+        (m, 0) => format!("{m} min"),
+        (m, s) => format!("{m} min {s} s"),
+    }
+}
+
 pub fn crack_phrase(bits: f64) -> &'static str {
     const PER_SECOND: f64 = 1e11;
     let seconds = (bits - 1.0).exp2() / PER_SECOND;
@@ -215,6 +245,26 @@ pub fn crack_phrase(bits: f64) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chip_lines_wrap_tags() {
+        let tags: Vec<String> = ["red", "windows", "dns", "router", "casa"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(chip_lines(&tags, 1000.0), vec![tags.clone()]);
+        let lines = chip_lines(&tags, 130.0);
+        assert!(lines.len() > 1);
+        assert_eq!(lines.concat(), tags);
+        // Una etiqueta más ancha que la línea va sola, sin perderse.
+        assert_eq!(chip_lines(&["x".repeat(80)], 100.0).len(), 1);
+        assert!(chip_lines(&[], 100.0).is_empty());
+    }
+
+    #[test]
+    fn duration_text_is_short() {
+        assert_eq!(duration_text(30), "30 s");
+        assert_eq!(duration_text(60), "1 min");
+        assert_eq!(duration_text(90), "1 min 30 s");
+        assert_eq!(duration_text(300), "5 min");
+    }
 
     #[test]
     fn initial_skips_symbols_and_uppercases() {

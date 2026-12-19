@@ -212,7 +212,7 @@ impl Vault {
                 Some(summary(&entry, kind))
             })
             .collect();
-        out.sort_by_cached_key(|s| (fold(&s.title), s.title.clone(), s.id));
+        out.sort_by_cached_key(|s| (natural_key(&s.title), s.title.clone(), s.id));
         out
     }
 
@@ -479,6 +479,31 @@ fn write_entry(entry: &mut Entry, input: &EntryInput) {
 }
 
 /// Minúsculas y sin tildes, para buscar como lo haría una persona.
+/// Clave para ordenar como una persona: sin acentos ni mayúsculas, y con los números por
+/// su valor ("sitio2" antes que "sitio10").
+fn natural_key(s: &str) -> String {
+    let folded = fold(s);
+    let mut out = String::with_capacity(folded.len() + 8);
+    let mut digits = String::new();
+    let flush = |digits: &mut String, out: &mut String| {
+        if !digits.is_empty() {
+            let trimmed = digits.trim_start_matches('0');
+            out.push_str(&format!("{:0>20}", trimmed));
+            digits.clear();
+        }
+    };
+    for c in folded.chars() {
+        if c.is_ascii_digit() {
+            digits.push(c);
+        } else {
+            flush(&mut digits, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut digits, &mut out);
+    out
+}
+
 fn fold(s: &str) -> String {
     s.chars()
         .flat_map(char::to_lowercase)
@@ -694,6 +719,16 @@ mod entry_tests {
         v.add(login("Beta", "u", "p")).unwrap();
         let titles: Vec<_> = v.search("").into_iter().map(|s| s.title).collect();
         assert_eq!(titles, ["árbol", "Beta", "zeta.com"]);
+    }
+
+    #[test]
+    fn search_sorts_numbers_by_value() {
+        let mut v = Vault::create(&creds()).unwrap();
+        for t in ["sitio10.com", "sitio2.com", "sitio1.com", "Sitio 03"] {
+            v.add(login(t, "u", "p")).unwrap();
+        }
+        let titles: Vec<_> = v.search("").into_iter().map(|s| s.title).collect();
+        assert_eq!(titles, ["Sitio 03", "sitio1.com", "sitio2.com", "sitio10.com"]);
     }
 
     #[test]

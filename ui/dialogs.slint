@@ -128,50 +128,10 @@ export component GeneratorDialog inherits Overlay {
             text: "Copiar";
             icon: @image-url("icons/copy.svg");
             enabled: State.gen-password != "";
+            done: State.flash == "generated";
             clicked => { State.copy-generated(); }
         }
         Btn { kind: "ghost"; text: "Cerrar"; clicked => { State.show-generator = false; } }
-    }
-}
-
-component Stepper inherits HorizontalLayout {
-    in-out property <int> value;
-    in property <int> minimum;
-    in property <int> maximum;
-    in property <int> step: 5;
-    in property <string> unit;
-    spacing: 6px;
-    alignment: start;
-    IconBtn {
-        kind: "secondary";
-        label: "Menos";
-        icon: @image-url("icons/minus.svg");
-        enabled: root.value > root.minimum;
-        clicked => { root.value = max(root.minimum, root.value - root.step); }
-    }
-    Rectangle {
-        width: 108px;
-        border-radius: Theme.r-sm;
-        background: Theme.field;
-        border-width: 1px;
-        border-color: Theme.line-strong;
-        accessible-role: spinbox;
-        accessible-value: root.value;
-        Text {
-            width: parent.width; height: parent.height;
-            text: root.value + " " + root.unit;
-            font-size: Theme.t-body;
-            color: Theme.ink;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-    }
-    IconBtn {
-        kind: "secondary";
-        label: "Más";
-        icon: @image-url("icons/plus.svg");
-        enabled: root.value < root.maximum;
-        clicked => { root.value = min(root.maximum, root.value + root.step); }
     }
 }
 
@@ -191,6 +151,7 @@ export component SettingsDialog inherits Overlay {
     close => { State.preview-theme(-1); State.show-settings = false; }
     property <int> seconds: State.set-seconds;
     property <int> theme: State.set-theme;
+    property <bool> start-menu: State.set-start-menu;
 
     SettingBlock {
         title: "Apariencia";
@@ -207,7 +168,23 @@ export component SettingsDialog inherits Overlay {
     SettingBlock {
         title: "Portapapeles";
         text: "Las contraseñas, códigos y claves copiados se borran solos pasado este tiempo, y nunca entran en el historial del portapapeles de Windows.";
-        Stepper { value <=> root.seconds; minimum: 5; maximum: 120; unit: "segundos"; }
+        Segmented {
+            options: ["30 segundos", "1 minuto", "2 minutos", "5 minutos"];
+            value: root.seconds <= 45 ? 0 : root.seconds <= 90 ? 1 : root.seconds <= 180 ? 2 : 3;
+            changed(i) => { root.seconds = i == 0 ? 30 : i == 1 ? 60 : i == 2 ? 120 : 300; }
+        }
+    }
+
+    Rectangle { height: 1px; background: Theme.line; }
+
+    SettingBlock {
+        title: "Menú Inicio";
+        Toggle {
+            text: "Mostrar The Vault en Inicio y en la búsqueda de Windows";
+            hint: "Crea un acceso directo que apunta a este .exe";
+            checked: root.start-menu;
+            toggled => { root.start-menu = !root.start-menu; }
+        }
     }
 
     Rectangle { height: 1px; background: Theme.line; }
@@ -232,7 +209,7 @@ export component SettingsDialog inherits Overlay {
 
     HorizontalLayout {
         spacing: 8px;
-        Btn { kind: "primary"; text: "Guardar"; clicked => { State.save-settings(root.seconds, root.theme); } }
+        Btn { kind: "primary"; text: "Guardar"; clicked => { State.save-settings(root.seconds, root.theme, root.start-menu); } }
         Btn { kind: "ghost"; text: "Cancelar"; clicked => { root.close(); } }
         Rectangle { horizontal-stretch: 1; }
         Text { text: "The Vault " + State.version + " · Hecho con Slint"; color: Theme.ink-3; font-size: Theme.t-caption; vertical-alignment: center; }
@@ -254,6 +231,9 @@ export component DeleteDialog inherits Overlay {
 
 // Menú de "Nuevo": un tipo por fila, con su tecla.
 export component NewMenu inherits Rectangle {
+    // Se abre al primer fotograma: un cambio dentro de init no se anima.
+    property <bool> shown;
+    Timer { interval: 1ms; running: !root.shown; triggered => { root.shown = true; } }
     TouchArea { clicked => { State.show-new-menu = false; } }
     FocusScope {
         init => { self.focus(); }
@@ -267,7 +247,9 @@ export component NewMenu inherits Rectangle {
         }
         Rectangle {
             x: 12px;
-            y: 96px;
+            y: root.shown ? 96px : 88px;
+            opacity: root.shown ? 1 : 0;
+            animate y, opacity { duration: 150ms; easing: ease-out; }
             width: 300px;
             height: items.preferred-height;
             background: Theme.raised;
@@ -286,7 +268,8 @@ export component NewMenu inherits Rectangle {
                 for kind in 5: Rectangle {
                     height: 44px;
                     border-radius: Theme.r-sm;
-                    background: touch.has-hover ? Theme.hover : transparent;
+                    background: touch.has-hover ? Theme.hover : Theme.hover.transparentize(1);
+                    animate background { duration: 100ms; }
                     accessible-role: button;
                     accessible-label: Kinds.names[kind];
                     accessible-action-default => { State.new-entry(kind); }

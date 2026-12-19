@@ -71,7 +71,7 @@ The generator shows the strength in bits and how long a brute-force attack would
 
 - **Standard encrypted file:** the vault is a KeePass file (`.kdbx`, AES-256 + Argon2id). It also opens in [KeePassXC](https://keepassxc.org).
 - **Opens by itself:** the vault's key is protected by your Windows account (DPAPI), so there's nothing to type.
-- **Clipboard cleanup:** copied secrets are deleted after 20 seconds (you can change this) and never appear in the `Win+V` history. Closing the app clears them too.
+- **Clipboard cleanup:** copied secrets are deleted after 1 minute (30 seconds, 2 or 5 minutes in **Ajustes**) and never appear in the `Win+V` history. A countdown in the sidebar shows when, and its ✕ clears the clipboard right away. Closing the app clears it too.
 - **Hidden by default:** passwords, keys, codes and notes stay hidden until you reveal them.
 
 ## 🪶 Light by design
@@ -92,7 +92,7 @@ It follows Windows' light or dark mode, title bar included, or you can pick one 
 ## 🚀 Getting started
 
 1. **[Download `TheVault.exe`](https://github.com/YssfDevOps/TheVault/releases/latest/download/TheVault.exe)** from the latest release. There's nothing to install.
-2. Put it anywhere you like (for example in `C:\Programs\TheVault`) and pin it to Start or the taskbar.
+2. Put it anywhere you like (for example in `C:\Programs\TheVault`). The first time it opens, it adds itself to the Start menu, so you can find it by typing *The Vault* in Windows search. You can turn this off in **Ajustes**.
 3. On first launch, click **Crear bóveda** and choose where to save your vault.
 4. That's it. From now on The Vault opens your vault automatically.
 
@@ -165,6 +165,7 @@ The app is `target\release\TheVault.exe`.
 | --- | --- |
 | `cargo test` | Runs the tests. The interoperability tests need KeePassXC 2.8 installed. |
 | `cargo run --example shots -- shots` | Renders every screen to PNG without opening a window. Add `oscuro` for dark mode. |
+| `$env:SLINT_EMIT_DEBUG_INFO=1; cargo run --example e2e -- e2e` | Drives the real app without a window (hover, copy, codes, long passwords and keys, the smallest window) on a throwaway vault, saves screenshots and fails if anything breaks. |
 | `cargo run --example icon` | Rebuilds `assets/icon.ico` and the PNG icons from `assets/icon.svg`. |
 
 ## 🧱 Built with

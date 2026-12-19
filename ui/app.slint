@@ -1,12 +1,12 @@
 import { Palette } from "std-widgets.slint";
 import { Theme, Kinds } from "theme.slint";
-import { State, Row, Detail, FormData, GenOptions, Glyph, GlyphLine, CodeItem } from "state.slint";
+import { State, Row, Detail, FormData, GenOptions, Glyph, GlyphLine, CodeItem, TagLine } from "state.slint";
 import { Welcome } from "welcome.slint";
 import { Rail, EntryList } from "sidebar.slint";
 import { DetailView, EmptyMain, EntryForm, Toast } from "content.slint";
 import { GeneratorDialog, SettingsDialog, DeleteDialog, NewMenu } from "dialogs.slint";
 
-export { State, Theme, Row, Detail, FormData, GenOptions, Glyph, GlyphLine, CodeItem }
+export { State, Theme, Row, Detail, FormData, GenOptions, Glyph, GlyphLine, CodeItem, TagLine }
 
 component VaultScreen inherits FocusScope {
     callback move-selection(int);
@@ -23,8 +23,10 @@ component VaultScreen inherits FocusScope {
     }
     init => { list.focus-search(); }
 
+    // Por debajo de este ancho, la barra lateral se queda en iconos.
+    property <bool> compact: root.width < 1060px;
     HorizontalLayout {
-        Rail { width: 224px; }
+        Rail { compact: root.compact; width: root.compact ? 64px : 224px; }
         list := EntryList { width: 316px; }
         Rectangle {
             background: Theme.page;
@@ -33,7 +35,7 @@ component VaultScreen inherits FocusScope {
             if State.mode == "view" && !State.has-detail: EmptyMain { width: parent.width; height: parent.height; }
             Toast {
                 x: (parent.width - self.width) / 2;
-                y: parent.height - self.height - 24px;
+                y: parent.height - self.height - 24px + self.drop;
             }
         }
     }
