@@ -114,8 +114,13 @@ pub fn remove(dir: &Path) -> Result<(), VaultError> {
     }
 }
 
+/// Misma ruta aunque una venga en forma corta (`RUNNER~1`) y otra en larga, o con otras
+/// mayúsculas.
 fn same_path(a: &Path, b: &Path) -> bool {
-    let norm = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
+    let norm = |p: &Path| {
+        let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        p.to_string_lossy().replace('/', "\\").to_lowercase()
+    };
     norm(a) == norm(b)
 }
 
